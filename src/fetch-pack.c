@@ -2,7 +2,6 @@
 #define DISABLE_SIGN_COMPARE_WARNINGS
 
 #include "git-compat-util.h"
-#include "common-init.h"
 #include "repository.h"
 #include "config.h"
 #include "date.h"
@@ -900,9 +899,7 @@ static int sideband_demux(int in UNUSED, int out, void *data)
 	int *xd = data;
 	int ret;
 
-	git_amiga_debug("sideband", "before recv_sideband");
 	ret = recv_sideband("fetch-pack", xd[0], out);
-	git_amiga_debug("sideband", "after recv_sideband");
 	close(out);
 	return ret;
 }
@@ -975,7 +972,6 @@ static int get_pack(struct fetch_pack_args *args,
 	int fsck_objects = 0;
 	int ret;
 
-	git_amiga_debug("fetch-pack", "get_pack entered");
 	memset(&demux, 0, sizeof(demux));
 	if (use_sideband) {
 		/* xd[] is talking with upload-pack; subprocess reads from
@@ -986,10 +982,8 @@ static int get_pack(struct fetch_pack_args *args,
 		demux.data = xd;
 		demux.out = -1;
 		demux.isolate_sigpipe = 1;
-		git_amiga_debug("fetch-pack", "before start_async sideband");
 		if (start_async(&demux))
 			die(_("fetch-pack: unable to fork off sideband demultiplexer"));
-		git_amiga_debug("fetch-pack", "after start_async sideband");
 	}
 	else
 		demux.out = xd[0];
@@ -1077,10 +1071,8 @@ static int get_pack(struct fetch_pack_args *args,
 
 	cmd.in = demux.out;
 	cmd.git_cmd = 1;
-	git_amiga_debug("fetch-pack", "before start index-pack");
 	if (start_command(&cmd))
 		die(_("fetch-pack: unable to fork off %s"), cmd_name);
-	git_amiga_debug("fetch-pack", "after start index-pack");
 	if (do_keep && (pack_lockfiles || fsck_objects)) {
 		int is_well_formed;
 		char *pack_lockfile = index_pack_lockfile(the_repository->objects->source,
@@ -1101,21 +1093,15 @@ static int get_pack(struct fetch_pack_args *args,
 		/* Closed by start_command() */
 		xd[0] = -1;
 
-	git_amiga_debug("fetch-pack", "before finish index-pack");
 	ret = finish_command(&cmd);
-	git_amiga_debug("fetch-pack", "after finish index-pack");
 	if (!ret || (args->check_self_contained_and_connected && ret == 1))
 		args->self_contained_and_connected =
 			args->check_self_contained_and_connected &&
 			ret == 0;
 	else
 		die(_("%s failed"), cmd_name);
-	if (use_sideband) {
-		git_amiga_debug("fetch-pack", "before finish_async sideband");
-		if (finish_async(&demux))
-			die(_("error in sideband demultiplexer"));
-		git_amiga_debug("fetch-pack", "after finish_async sideband");
-	}
+	if (use_sideband && finish_async(&demux))
+		die(_("error in sideband demultiplexer"));
 
 	sigchain_pop(SIGPIPE);
 

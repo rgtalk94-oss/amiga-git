@@ -782,7 +782,15 @@ void get_version_info(struct strbuf *buf, int show_build_options)
 	 *
 	 * Always show the version, even if other options are given.
 	 */
+#ifdef AMIGA_GIT_VERSION
+#define AMIGA_GIT_VERSION_STR_(x) #x
+#define AMIGA_GIT_VERSION_STR(x) AMIGA_GIT_VERSION_STR_(x)
+	/* Keep the upstream "git version X" prefix for tools parsing it. */
+	strbuf_addf(buf, "git version %s (Amiga-Git %s)\n", git_version_string,
+		    AMIGA_GIT_VERSION_STR(AMIGA_GIT_VERSION));
+#else
 	strbuf_addf(buf, "git version %s\n", git_version_string);
+#endif
 
 	if (show_build_options) {
 		strbuf_addf(buf, "cpu: %s\n", GIT_HOST_CPU);

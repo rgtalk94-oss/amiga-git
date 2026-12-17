@@ -1,7 +1,6 @@
 #define USE_THE_REPOSITORY_VARIABLE
 
 #include "git-compat-util.h"
-#include "common-init.h"
 #include "transport.h"
 #include "quote.h"
 #include "run-command.h"
@@ -163,9 +162,7 @@ static struct child_process *get_helper(struct transport *transport)
 
 	helper->trace2_child_class = helper->args.v[0]; /* "remote-<name>" */
 
-	git_amiga_debug("helper", "before start_command");
 	code = start_command(helper);
-	git_amiga_debug("helper", "after start_command");
 	if (code < 0 && errno == ENOENT)
 		die(_("unable to find remote helper for '%s'"), data->name);
 	else if (code != 0)
@@ -187,19 +184,15 @@ static struct child_process *get_helper(struct transport *transport)
 	data->out = xfdopen(duped, "r");
 
 	sigchain_push(SIGPIPE, SIG_IGN);
-	git_amiga_debug("helper", "before capabilities request");
 	if (write_constant_gently(helper->in, "capabilities\n") < 0)
 		die("remote helper '%s' aborted session", data->name);
-	git_amiga_debug("helper", "after capabilities request");
 	sigchain_pop(SIGPIPE);
 
 	while (1) {
 		const char *capname, *arg;
 		int mandatory = 0;
-		git_amiga_debug("helper", "waiting for capability line");
 		if (recvline(data, &buf))
 			die("remote helper '%s' aborted session", data->name);
-		git_amiga_debug("helper", "received capability line");
 
 		if (!*buf.buf)
 			break;
@@ -248,7 +241,6 @@ static struct child_process *get_helper(struct transport *transport)
 			    capname);
 		}
 	}
-	git_amiga_debug("helper", "capabilities complete");
 	if (!data->rs.nr && (data->import || data->bidi_import || data->export)) {
 		warning(_("this remote helper should implement refspec capability"));
 	}

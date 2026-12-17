@@ -3,8 +3,6 @@
 #include <proto/dos.h>
 #include <string.h>
 
-void git_amiga_debug(const char *component, const char *event);
-
 int amiga_get_program_dir(char *buf, unsigned long len);
 
 /* Stores PROGDIR: as an ixemul path ("Work:git/bin" -> "/Work/git/bin"). */
@@ -19,23 +17,13 @@ int amiga_get_program_dir(char *buf, unsigned long len)
 	BPTR dir;
 	int ok = 0;
 
-	git_amiga_debug("exec-path", "before OpenLibrary dos.library");
 	DOSBase = (struct DosLibrary *)OpenLibrary((CONST_STRPTR)"dos.library", 36);
-	git_amiga_debug("exec-path", DOSBase ? "OpenLibrary succeeded" : "OpenLibrary failed");
 	if (!DOSBase)
 		return -1;
-	git_amiga_debug("exec-path", "before GetProgramDir");
 	dir = GetProgramDir();
-	git_amiga_debug("exec-path", dir ? "GetProgramDir returned a lock" : "GetProgramDir returned NULL");
-	if (dir)
-		git_amiga_debug("exec-path", "before NameFromLock");
 	if (dir)
 		ok = NameFromLock(dir, (STRPTR)name, sizeof(name));
-	if (dir)
-		git_amiga_debug("exec-path", ok ? "NameFromLock succeeded" : "NameFromLock failed");
-	git_amiga_debug("exec-path", "before CloseLibrary dos.library");
 	CloseLibrary((struct Library *)DOSBase);
-	git_amiga_debug("exec-path", "after CloseLibrary dos.library");
 	if (!ok)
 		return -1;
 

@@ -1190,8 +1190,13 @@ static CURL *get_curl_handle(void)
 	}
 
 	#ifdef __AMIGA__
+	/* Prefer forward secrecy; static RSA remains for slower setups. */
 	if (!ssl_cipherlist)
-		ssl_cipherlist = "AES128-GCM-SHA256:AES256-GCM-SHA384";
+		ssl_cipherlist = "ECDHE-ECDSA-AES128-GCM-SHA256:"
+			"ECDHE-RSA-AES128-GCM-SHA256:"
+			"ECDHE-ECDSA-AES256-GCM-SHA384:"
+			"ECDHE-RSA-AES256-GCM-SHA384:"
+			"AES128-GCM-SHA256:AES256-GCM-SHA384";
 	#endif
 	if (getenv("GIT_SSL_CIPHER_LIST"))
 		ssl_cipherlist = getenv("GIT_SSL_CIPHER_LIST");

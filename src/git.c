@@ -1,7 +1,6 @@
 #define USE_THE_REPOSITORY_VARIABLE
 
 #include "builtin.h"
-#include "common-init.h"
 #include "config.h"
 #include "environment.h"
 #include "exec-cmd.h"
@@ -926,7 +925,6 @@ int cmd_main(int argc, const char **argv)
 	const char *cmd;
 	int done_help = 0;
 
-	git_amiga_debug("git", "cmd_main entered");
 	cmd = argv[0];
 	if (!cmd)
 		cmd = "git-help";
@@ -983,17 +981,13 @@ int cmd_main(int argc, const char **argv)
 	 * environment, and the $(gitexecdir) from the Makefile at build
 	 * time.
 	 */
-	git_amiga_debug("git", "before setup_path");
 	setup_path();
-	git_amiga_debug("git", "after setup_path");
 
 	for (int i = 0; i < argc; i++)
 		strvec_push(&args, argv[i]);
 
 	while (1) {
-		git_amiga_debug("git", "before run_argv");
 		int was_alias = run_argv(&args);
-		git_amiga_debug("git", "after run_argv");
 		if (errno != ENOENT)
 			break;
 		if (was_alias) {

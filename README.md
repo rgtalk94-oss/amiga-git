@@ -4,7 +4,7 @@
 
 Ce projet adapte Git pour utiliser et synchroniser des dépôts directement sur AmigaOS 3. Il prend en charge les transferts HTTPS avec AmiSSL et lance le client SSH natif sans passer par `ixpipe`.
 
-Les transferts SSH nécessitent un client SSH Amiga installé séparément et accessible dans le `PATH` ; il n’est pas fourni par ce dépôt.
+Les transferts SSH nécessitent un client SSH Amiga installé séparément ; Git lance par défaut `C:ssh` (modifiable avec `GIT_SSH` ou `core.sshCommand`). Ce client n’est pas fourni par ce dépôt.
 
 ### Compilation
 
@@ -22,13 +22,25 @@ GIT_AMIGA_CPU=68020 ./compile.sh
 
 Les exécutables `git`, `git-remote-http` et `git-remote-https` sont placés dans `bin/`.
 
+### Versions
+
+L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIGA-VERSION) ; ses changements sont listés dans [CHANGES-AMIGA](CHANGES-AMIGA). La version de Git d’origine reste celle de `DEF_VER` dans `src/GIT-VERSION-GEN`. `git --version` affiche par exemple `git version 2.56.GIT (Amiga-Git 1.1)`, et la commande AmigaDOS `Version` lit `Amiga-Git 1.1 (<date>) Git 2.56.GIT <CPU>`.
+
+### Utilisation sur Amiga
+
+- Nécessite `ixemul.library`, `bsdsocket.library` et AmiSSL 5.27 ou ultérieur (avec `z.library`).
+- Les dépôts doivent être sur un système de fichiers à noms longs (FFS `DOS\7`, PFS3, SFS ou `RAM:`) : les noms d’objets Git dépassent 31 caractères.
+- Les packs reçus sont stockés temporairement dans `T:`. `GIT_AMIGA_ASYNC_DIR` permet de choisir un autre répertoire (chemin ixemul, par ex. `/Work/git-temp`).
+- Les processus enfants communiquent par TCP local ; sans pile TCP/IP, les commandes locales reviennent aux pipes. `GIT_AMIGA_SSH_TCP_STREAMS=0` force les pipes.
+- `GIT_AMIGA_DEBUG=1` affiche les erreurs de flux TCP et le client SSH lancé.
+
 Git est distribué sous licence GPLv2 ; voir [COPYING](COPYING).
 
 ## English
 
 This project adapts Git for use on AmigaOS 3, including repository synchronization. HTTPS transfers use AmiSSL; SSH runs through the native Amiga client without `ixpipe`.
 
-SSH transfers require a separately installed Amiga SSH client available in `PATH`; this repository does not include one.
+SSH transfers require a separately installed Amiga SSH client; Git runs `C:ssh` by default (change it with `GIT_SSH` or `core.sshCommand`). This repository does not include one.
 
 ### Build
 
@@ -45,5 +57,17 @@ GIT_AMIGA_CPU=68020 ./compile.sh
 ```
 
 The `git`, `git-remote-http` and `git-remote-https` executables are placed in `bin/`.
+
+### Versions
+
+The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VERSION); its changes are listed in [CHANGES-AMIGA](CHANGES-AMIGA). The upstream Git version remains `DEF_VER` in `src/GIT-VERSION-GEN`. `git --version` prints for example `git version 2.56.GIT (Amiga-Git 1.1)`, and the AmigaDOS `Version` command reads `Amiga-Git 1.1 (<date>) Git 2.56.GIT <CPU>`.
+
+### Using it on the Amiga
+
+- Requires `ixemul.library`, `bsdsocket.library` and AmiSSL 5.27 or later (with `z.library`).
+- Repositories must live on a filesystem with long file names (FFS `DOS\7`, PFS3, SFS or `RAM:`): Git object names exceed 31 characters.
+- Received packs are spooled in `T:`. Set `GIT_AMIGA_ASYNC_DIR` to use another directory (ixemul path, e.g. `/Work/git-temp`).
+- Child processes talk over local TCP; without a TCP/IP stack, local commands fall back to pipes. `GIT_AMIGA_SSH_TCP_STREAMS=0` forces pipes.
+- `GIT_AMIGA_DEBUG=1` reports TCP stream errors and the SSH client being started.
 
 Git is distributed under the GPLv2; see [COPYING](COPYING).

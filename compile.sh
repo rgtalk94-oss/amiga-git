@@ -38,14 +38,20 @@ if [ "$JOBS" -lt 1 ]; then
 	exit 2
 fi
 
-AMIGA_VERSION=$(sed -n 's/^DEF_VER=v\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' \
+AMIGA_GIT_VERSION=$(sed -n '1{/^[0-9][0-9]*\.[0-9][0-9]*$/p;}' \
+	"$SCRIPT_DIR/AMIGA-VERSION" 2>/dev/null || true)
+if [ -z "$AMIGA_GIT_VERSION" ]; then
+	printf '%s\n' 'AMIGA-VERSION must contain the Amiga-Git version as <major>.<minor>.' >&2
+	exit 1
+fi
+GIT_UPSTREAM_VERSION=$(sed -n 's/^DEF_VER=v\([0-9][0-9A-Za-z.-]*\)$/\1/p' \
 	"$SCRIPT_DIR/src/GIT-VERSION-GEN")
-if [ -z "$AMIGA_VERSION" ]; then
+if [ -z "$GIT_UPSTREAM_VERSION" ]; then
 	printf '%s\n' 'Cannot read the Git version from src/GIT-VERSION-GEN.' >&2
 	exit 1
 fi
 AMIGA_DATE=$(date +%d.%m.%Y)
-VERSION_FLAGS="-DAMIGA_VER_NUM=$AMIGA_VERSION -DAMIGA_VER_DATE=$AMIGA_DATE -DAMIGA_VER_CPU=$CPU"
+VERSION_FLAGS="-DAMIGA_GIT_VERSION=$AMIGA_GIT_VERSION -DAMIGA_GIT_UPSTREAM=$GIT_UPSTREAM_VERSION -DAMIGA_VER_DATE=$AMIGA_DATE -DAMIGA_VER_CPU=$CPU"
 
 if ! command -v docker >/dev/null 2>&1; then
 	printf '%s\n' 'docker is required to cross-compile Git for AmigaOS 3.' >&2
@@ -136,5 +142,5 @@ mkdir -p /project/bin
 mv git git-remote-http git-remote-https /project/bin/
 test -x /project/bin/git && test -x /project/bin/git-remote-http && test -x /project/bin/git-remote-https
 '
-printf 'Built Git for AmigaOS 3 (%s) with GCC 16.2 and AmiSSL HTTPS: %s/bin/git\n' \
-	"$CPU" "$SCRIPT_DIR"
+printf 'Built Amiga-Git %s (Git %s) for AmigaOS 3 (%s) with GCC 16.2 and AmiSSL HTTPS: %s/bin/git\n' \
+	"$AMIGA_GIT_VERSION" "$GIT_UPSTREAM_VERSION" "$CPU" "$SCRIPT_DIR"

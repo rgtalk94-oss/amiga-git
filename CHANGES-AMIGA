@@ -1,0 +1,14 @@
+Amiga-Git changelog
+
+1.1 (17.12.2026, Git 2.56.GIT)
+- Fixed SSH pushes hanging on packs larger than the socket buffer.
+- Git stops the SSH client before exiting, avoiding crashes on Ctrl+C.
+- Local commands fall back to pipes when no TCP/IP stack is running.
+- HTTPS prefers ECDHE ciphers for forward secrecy.
+- Versions now read "Amiga-Git 1.1" alongside the upstream Git version.
+- Removed most debug traces; GIT_AMIGA_DEBUG keeps stream and SSH messages.
+- Temporary pack spools in T: are removed after errors and interrupts.
+- Pack spools can now use GIT_AMIGA_ASYNC_DIR instead of T:.
+
+1.0 (16.12.2026, Git 2.56.GIT)
+- First release: Git with HTTPS and native SSH transport for AmigaOS 3.

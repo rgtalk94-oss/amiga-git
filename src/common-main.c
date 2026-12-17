@@ -6,26 +6,22 @@
 int __stack = 1024 * 1024;
 #endif
 
-#if defined(__AMIGA__) && defined(AMIGA_VER_NUM) && defined(AMIGA_VER_DATE)
+#if defined(__AMIGA__) && defined(AMIGA_GIT_VERSION) && defined(AMIGA_VER_DATE)
 #define AMIGA_VER_STR_(x) #x
 #define AMIGA_VER_STR(x) AMIGA_VER_STR_(x)
-/* Read by the AmigaDOS Version command. */
+/* Read by the AmigaDOS Version command: port version first, then upstream. */
 __attribute__((used))
-static const char amiga_version[] = "$VER: git " AMIGA_VER_STR(AMIGA_VER_NUM)
-	" (" AMIGA_VER_STR(AMIGA_VER_DATE) ") " AMIGA_VER_STR(AMIGA_VER_CPU);
+static const char amiga_version[] = "$VER: Amiga-Git "
+	AMIGA_VER_STR(AMIGA_GIT_VERSION) " (" AMIGA_VER_STR(AMIGA_VER_DATE)
+	") Git " AMIGA_VER_STR(AMIGA_GIT_UPSTREAM) " "
+	AMIGA_VER_STR(AMIGA_VER_CPU);
 #endif
 
 int main(int argc, const char **argv)
 {
 	int result;
 
-#if defined(__AMIGA__)
-	git_amiga_debug("main", "entered");
-#endif
 	init_git(argv);
-#if defined(__AMIGA__)
-	git_amiga_debug("main", "init complete");
-#endif
 	result = cmd_main(argc, argv);
 
 	/* Not exit(3), but a wrapper calling our common_exit() */

@@ -2,7 +2,6 @@
 #define DISABLE_SIGN_COMPARE_WARNINGS
 
 #include "git-compat-util.h"
-#include "common-init.h"
 #include "git-curl-compat.h"
 #include "config.h"
 #include "environment.h"
@@ -1556,10 +1555,7 @@ int cmd_main(int argc, const char **argv)
 	int nongit;
 	int ret = 1;
 
-	git_amiga_debug("remote-curl", "cmd_main entered");
-	git_amiga_debug("remote-curl", "before setup_git_directory");
 	setup_git_directory_gently(the_repository, &nongit);
-	git_amiga_debug("remote-curl", "after setup_git_directory");
 	if (argc < 2) {
 		error(_("remote-curl: usage: git remote-curl <remote> [<url>]"));
 		goto cleanup;
@@ -1585,9 +1581,7 @@ int cmd_main(int argc, const char **argv)
 	 */
 	trace2_cmd_name("remote-curl");
 
-	git_amiga_debug("remote-curl", "before remote_get");
 	remote = remote_get(argv[1]);
-	git_amiga_debug("remote-curl", "after remote_get");
 
 	if (argc > 2) {
 		end_url_with_slash(&url, argv[2]);
@@ -1595,37 +1589,29 @@ int cmd_main(int argc, const char **argv)
 		end_url_with_slash(&url, remote->url.v[0]);
 	}
 
-	git_amiga_debug("remote-curl", "before http_init");
 	http_init(remote, url.buf, 0);
-	git_amiga_debug("remote-curl", "after http_init");
 
 	do {
 		const char *arg;
 
-		git_amiga_debug("remote-curl", "waiting for helper command");
 		if (strbuf_getline_lf(&buf, stdin) == EOF) {
 			if (ferror(stdin))
 				error(_("remote-curl: error reading command stream from git"));
 			goto cleanup;
 		}
-		git_amiga_debug("remote-curl", "received helper command");
 		if (buf.len == 0)
 			break;
 		if (starts_with(buf.buf, "fetch ")) {
-			git_amiga_debug("remote-curl", "before parse_fetch");
 			if (nongit) {
 				setup_git_directory_gently(the_repository, &nongit);
 				if (nongit)
 					die(_("remote-curl: fetch attempted without a local repo"));
 			}
 			parse_fetch(&buf);
-			git_amiga_debug("remote-curl", "after parse_fetch");
 
 		} else if (!strcmp(buf.buf, "list") || starts_with(buf.buf, "list ")) {
 			int for_push = !!strstr(buf.buf + 4, "for-push");
-			git_amiga_debug("remote-curl", "before get_refs");
 			output_refs(get_refs(for_push));
-			git_amiga_debug("remote-curl", "after get_refs");
 
 		} else if (starts_with(buf.buf, "push ")) {
 			parse_push(&buf);

@@ -92,7 +92,8 @@ struct child_process {
 	 * - Specify 0 for no redirections. No new file descriptor is allocated.
 	 * (child inherits stdin, stdout, stderr from parent).
 	 * - Specify -1 to have a pipe allocated. On AmigaOS, child streams use
-	 *   TCP by default (unless GIT_AMIGA_SSH_TCP_STREAMS is 0) as follows:
+	 *   TCP by default (unless GIT_AMIGA_SSH_TCP_STREAMS is 0), falling
+	 *   back to pipes for non-SSH children without a TCP/IP stack:
 	 *     .in: returns the writable pipe end; parent writes to it,
 	 *          the readable pipe end becomes child's stdin
 	 *     .out, .err: returns the readable pipe end; parent reads from

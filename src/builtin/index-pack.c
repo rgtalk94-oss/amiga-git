@@ -2,7 +2,6 @@
 #define DISABLE_SIGN_COMPARE_WARNINGS
 
 #include "builtin.h"
-#include "common-init.h"
 #include "config.h"
 #include "delta.h"
 #include "environment.h"
@@ -1904,7 +1903,6 @@ int cmd_index_pack(int argc,
 	int report_end_of_input = 0;
 	int hash_algo = 0;
 
-	git_amiga_debug("index-pack", "cmd_index_pack entered");
 	show_usage_if_asked(argc, argv, index_pack_usage);
 
 	/*
@@ -2020,7 +2018,6 @@ int cmd_index_pack(int argc,
 		pack_name = arg;
 	}
 
-	git_amiga_debug("index-pack", "arguments parsed");
 	if (!pack_name && !from_stdin)
 		usage(index_pack_usage);
 	if (fix_thin_pack && !from_stdin)
@@ -2081,22 +2078,16 @@ int cmd_index_pack(int argc,
 			nr_threads = 20; /* hard cap */
 	}
 
-	git_amiga_debug("index-pack", "before open_pack_file");
 	curr_pack = open_pack_file(pack_name);
-	git_amiga_debug("index-pack", "after open_pack_file");
 	parse_pack_header();
 	CALLOC_ARRAY(objects, st_add(nr_objects, 1));
 	if (show_stat)
 		CALLOC_ARRAY(obj_stat, st_add(nr_objects, 1));
 	CALLOC_ARRAY(ofs_deltas, nr_objects);
-	git_amiga_debug("index-pack", "before parse_pack_objects");
 	parse_pack_objects(pack_hash);
-	git_amiga_debug("index-pack", "after parse_pack_objects");
 	if (report_end_of_input)
 		write_in_full(2, "\0", 1);
-	git_amiga_debug("index-pack", "before resolve_deltas");
 	resolve_deltas(&opts);
-	git_amiga_debug("index-pack", "after resolve_deltas");
 	conclude_pack(fix_thin_pack, curr_pack, pack_hash);
 	free(ofs_deltas);
 	free(ref_deltas);
@@ -2109,10 +2100,8 @@ int cmd_index_pack(int argc,
 	ALLOC_ARRAY(idx_objects, nr_objects);
 	for (i = 0; i < nr_objects; i++)
 		idx_objects[i] = &objects[i].idx;
-	git_amiga_debug("index-pack", "before write_idx_file");
 	curr_index = write_idx_file(the_repository, index_name, idx_objects,
 				    nr_objects, &opts, pack_hash);
-	git_amiga_debug("index-pack", "after write_idx_file");
 	if (rev_index)
 		curr_rev_index = write_rev_file(the_repository, rev_index_name,
 						idx_objects, nr_objects,

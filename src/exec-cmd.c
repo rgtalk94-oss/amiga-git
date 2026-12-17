@@ -1,7 +1,6 @@
 #include "git-compat-util.h"
 #include "abspath.h"
 #include "environment.h"
-#include "common-init.h"
 #include "exec-cmd.h"
 #include "gettext.h"
 #include "path.h"
@@ -183,15 +182,9 @@ static int git_get_exec_path_amiga(struct strbuf *buf)
 {
 	char dir[1024];
 
-	git_amiga_debug("exec-path", "before amiga_get_program_dir");
-	if (amiga_get_program_dir(dir, sizeof(dir))) {
-		git_amiga_debug("exec-path", "amiga_get_program_dir failed");
+	if (amiga_get_program_dir(dir, sizeof(dir)))
 		return -1;
-	}
-	git_amiga_debug("exec-path", "amiga_get_program_dir succeeded");
-	git_amiga_debug("exec-path", "before strbuf_addf program path");
 	strbuf_addf(buf, "%s/git", dir);
-	git_amiga_debug("exec-path", "after strbuf_addf program path");
 	return 0;
 }
 #endif /* HAVE_AMIGA_PROGRAM_DIR */
@@ -264,16 +257,12 @@ static int git_get_exec_path(struct strbuf *buf, const char *argv0)
 		return -1;
 	}
 
-	git_amiga_debug("exec-path", "before strbuf_normalize_path");
 	if (strbuf_normalize_path(buf)) {
 		trace_printf("trace: could not normalize path: %s\n", buf->buf);
 		return -1;
 	}
-	git_amiga_debug("exec-path", "after strbuf_normalize_path");
 
-	git_amiga_debug("exec-path", "before trace2_cmd_path");
 	trace2_cmd_path(buf->buf);
-	git_amiga_debug("exec-path", "after trace2_cmd_path");
 
 	return 0;
 }
@@ -284,7 +273,6 @@ void git_resolve_executable_dir(const char *argv0)
 	char *resolved;
 	const char *slash;
 
-	git_amiga_debug("exec-path", "before git_get_exec_path");
 	if (git_get_exec_path(&buf, argv0)) {
 		trace_printf(
 			"trace: could not determine executable path from: %s\n",
@@ -292,22 +280,15 @@ void git_resolve_executable_dir(const char *argv0)
 		strbuf_release(&buf);
 		return;
 	}
-	git_amiga_debug("exec-path", "after git_get_exec_path");
 
-	git_amiga_debug("exec-path", "before strbuf_detach");
 	resolved = strbuf_detach(&buf, NULL);
-	git_amiga_debug("exec-path", "after strbuf_detach");
-	git_amiga_debug("exec-path", "before find_last_dir_sep");
 	slash = find_last_dir_sep(resolved);
-	git_amiga_debug("exec-path", "after find_last_dir_sep");
 	if (slash)
 		resolved[slash - resolved] = '\0';
 
 	executable_dirname = resolved;
-	git_amiga_debug("exec-path", "before resolved executable dir trace");
 	trace_printf("trace: resolved executable dir: %s\n",
 		     executable_dirname);
-	git_amiga_debug("exec-path", "after resolved executable dir trace");
 }
 
 #else

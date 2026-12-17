@@ -787,8 +787,6 @@ static int amiga_tcp_connect_with_timeout(int fd,
 	FD_SET(fd, &write_fds);
 	timeout.tv_sec = 2;
 	timeout.tv_usec = 0;
-	amiga_debug_write("amiga-stream: connect wait\n",
-			  sizeof("amiga-stream: connect wait\n") - 1);
 	ready = select(fd + 1, NULL, &write_fds, NULL, &timeout);
 	if (ready == 0)
 		saved_errno = ETIMEDOUT;
@@ -831,8 +829,6 @@ static int amiga_tcp_accept_with_timeout(int fd)
 	FD_SET(fd, &read_fds);
 	timeout.tv_sec = 2;
 	timeout.tv_usec = 0;
-	amiga_debug_write("amiga-stream: accept wait\n",
-			  sizeof("amiga-stream: accept wait\n") - 1);
 	ready = select(fd + 1, &read_fds, NULL, NULL, &timeout);
 	if (ready == 0) {
 		errno = ETIMEDOUT;
@@ -855,8 +851,6 @@ static int amiga_tcp_stream_pair(int pair[2])
 	int listener = -1, connected = -1, accepted = -1;
 	int saved_errno;
 
-	amiga_debug_write("amiga-stream: socket begin\n",
-			  sizeof("amiga-stream: socket begin\n") - 1);
 	listener = socket(AF_INET, SOCK_STREAM, 0);
 	if (listener < 0)
 		goto failed;
@@ -864,8 +858,6 @@ static int amiga_tcp_stream_pair(int pair[2])
 	memset(&address, 0, sizeof(address));
 	address.sin_family = AF_INET;
 	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-	amiga_debug_write("amiga-stream: bind/listen begin\n",
-			  sizeof("amiga-stream: bind/listen begin\n") - 1);
 	if (bind(listener, (struct sockaddr *)&address, sizeof(address)) < 0 ||
 	    listen(listener, 1) < 0 ||
 	    getsockname(listener, (struct sockaddr *)&address,
@@ -875,14 +867,10 @@ static int amiga_tcp_stream_pair(int pair[2])
 	connected = socket(AF_INET, SOCK_STREAM, 0);
 	if (connected < 0)
 		goto failed;
-	amiga_debug_write("amiga-stream: connect begin\n",
-			  sizeof("amiga-stream: connect begin\n") - 1);
 	if (amiga_tcp_connect_with_timeout(connected,
 		(struct sockaddr *)&address, sizeof(address)) < 0)
 		goto failed;
 
-	amiga_debug_write("amiga-stream: accept begin\n",
-			  sizeof("amiga-stream: accept begin\n") - 1);
 	accepted = amiga_tcp_accept_with_timeout(listener);
 	if (accepted < 0)
 		goto failed;
@@ -890,8 +878,6 @@ static int amiga_tcp_stream_pair(int pair[2])
 	    amiga_dos_stream_set_nonblocking(accepted) < 0)
 		goto failed;
 
-	amiga_debug_write("amiga-stream: pair ready\n",
-			  sizeof("amiga-stream: pair ready\n") - 1);
 	close(listener);
 	pair[0] = connected;
 	pair[1] = accepted;
@@ -926,12 +912,6 @@ static void amiga_debug_write(const char *message, size_t length)
 		(void)write(2, message, length);
 	}
 	errno = saved_errno;
-}
-
-static void amiga_debug_child_write(const char *message, size_t length)
-{
-	if (amiga_debug_enabled)
-		(void)write(2, message, length);
 }
 
 static struct amiga_dos_stream_bridge *amiga_dos_stream_find(int fd)
@@ -1028,9 +1008,19 @@ failed:
 	return NULL;
 }
 
+static void amiga_dos_stream_atexit(void);
+static void amiga_dos_stream_on_signal(int sig);
+
 static void amiga_dos_stream_register(struct amiga_dos_stream_bridge *bridge,
 				      pid_t pid)
 {
+	static int cleanup_installed;
+
+	if (!cleanup_installed) {
+		atexit(amiga_dos_stream_atexit);
+		sigchain_push_common(amiga_dos_stream_on_signal);
+		cleanup_installed = 1;
+	}
 	bridge->pid = pid;
 	bridge->next = amiga_dos_stream_bridges;
 	amiga_dos_stream_bridges = bridge;
@@ -1246,42 +1236,102 @@ static int amiga_dos_stream_process(struct amiga_dos_stream_bridge *bridge)
 	return 0;
 }
 
+static void amiga_dos_stream_service_all(void)
+{
+	struct amiga_dos_stream_bridge *bridge;
+
+	for (bridge = amiga_dos_stream_bridges; bridge; bridge = bridge->next)
+		amiga_dos_stream_process(bridge);
+}
+
+static int amiga_dos_stream_sleep(void)
+{
+	struct timeval timeout = { 0, AMIGA_DOS_STREAM_POLL_USEC };
+
+	if (select(0, NULL, NULL, NULL, &timeout) < 0 && errno != EINTR)
+		return -1;
+	return 0;
+}
+
+/*
+ * Native children only progress while Git answers their DOS packets.  Keep
+ * doing so while waiting for an ixemul child, which may be writing to (or
+ * reading from) the same stream, e.g. pack-objects during a push.
+ */
 static pid_t amiga_dos_stream_waitpid(pid_t pid, int *status)
 {
 	struct amiga_dos_stream_bridge *bridge;
-	int tracked = 0;
+	pid_t waited;
 
 	for (bridge = amiga_dos_stream_bridges; bridge; bridge = bridge->next)
-		if (bridge->pid == pid) {
-			tracked = 1;
+		if (bridge->pid == pid)
 			break;
-		}
-	if (!tracked)
-		return waitpid(pid, status, 0);
 
 	for (;;) {
-		struct timeval timeout = { 0, AMIGA_DOS_STREAM_POLL_USEC };
-
-		amiga_dos_stream_process(bridge);
-		if (bridge->child_done) {
-			if (status)
-				*status = (int)((bridge->exit_code & 0xff) << 8);
-			return pid;
+		if (!bridge && !amiga_dos_stream_bridges) {
+			while ((waited = waitpid(pid, status, 0)) < 0 &&
+			       errno == EINTR)
+				;
+			return waited;
 		}
-		if (select(0, NULL, NULL, NULL, &timeout) < 0 &&
-		    errno != EINTR)
+
+		amiga_dos_stream_service_all();
+		if (bridge) {
+			if (bridge->child_done) {
+				if (status)
+					*status = (int)((bridge->exit_code & 0xff) << 8);
+				return pid;
+			}
+		} else {
+			waited = waitpid(pid, status, WNOHANG);
+			if (waited > 0 || (waited < 0 && errno != EINTR))
+				return waited;
+		}
+		if (amiga_dos_stream_sleep() < 0)
 			return -1;
+	}
+}
+
+/*
+ * Wait for a socket without starving native children.  Child streams are TCP
+ * sockets whenever a bridge exists; consoles and regular files are left to
+ * the normal blocking call, as ixemul's select() may not report them ready.
+ */
+static void amiga_dos_stream_wait_fd(int fd, int writing)
+{
+	int type;
+	socklen_t type_length = sizeof(type);
+
+	if (fd < 0 || fd >= FD_SETSIZE ||
+	    getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &type_length) < 0)
+		return;
+	for (;;) {
+		fd_set fds;
+		struct timeval timeout = { 0, AMIGA_DOS_STREAM_POLL_USEC };
+		int result;
+
+		amiga_dos_stream_service_all();
+		FD_ZERO(&fds);
+		FD_SET(fd, &fds);
+		result = select(fd + 1, writing ? NULL : &fds,
+				writing ? &fds : NULL, NULL, &timeout);
+		if (result > 0 || (result < 0 && errno != EINTR))
+			return;
 	}
 }
 
 static ssize_t amiga_dos_stream_io(int fd, void *buffer, size_t length,
 				   int writing)
 {
-	struct amiga_dos_stream_bridge *bridge =
-		amiga_dos_stream_find(fd);
+	struct amiga_dos_stream_bridge *bridge;
 
-	if (!bridge)
+	if (!amiga_dos_stream_bridges)
 		return -2;
+	bridge = amiga_dos_stream_find(fd);
+	if (!bridge) {
+		amiga_dos_stream_wait_fd(fd, writing);
+		return -2;
+	}
 	if (!length)
 		return 0;
 
@@ -1291,11 +1341,11 @@ static ssize_t amiga_dos_stream_io(int fd, void *buffer, size_t length,
 		int result;
 		ssize_t count;
 
-		amiga_dos_stream_process(bridge);
+		amiga_dos_stream_service_all();
 		count = writing ? write(fd, buffer, length) :
 			read(fd, buffer, length);
 		if (count >= 0) {
-			amiga_dos_stream_process(bridge);
+			amiga_dos_stream_service_all();
 			return count;
 		}
 		if (errno != EAGAIN && errno != EWOULDBLOCK &&
@@ -1322,21 +1372,16 @@ ssize_t amiga_run_command_stream_write(int fd, const void *buffer,
 	return amiga_dos_stream_io(fd, (void *)buffer, length, 1);
 }
 
-static void amiga_dos_stream_destroy(struct child_process *cmd,
-				     int close_child_fds)
+static void amiga_dos_stream_release(struct amiga_dos_stream_bridge *bridge,
+				     int close_child_fds, int free_memory)
 {
-	struct amiga_dos_stream_bridge *bridge =
-		(struct amiga_dos_stream_bridge *)
-			cmd->amiga_dos_stream_bridge;
 	struct Message *message;
 
-	if (!bridge)
-		return;
-	amiga_dos_stream_unregister(bridge);
 	amiga_dos_stream_fail_packet(&bridge->pending_read);
 	amiga_dos_stream_fail_packet(&bridge->pending_write);
 	amiga_dos_stream_fail_packet(&bridge->pending_wait_char);
-	while ((message = GetMsg(bridge->port)) != NULL) {
+	/* A signal handler may already have released the DOS objects. */
+	while (bridge->port && (message = GetMsg(bridge->port)) != NULL) {
 		struct DosPacket *packet =
 			(struct DosPacket *)message->mn_Node.ln_Name;
 
@@ -1344,10 +1389,14 @@ static void amiga_dos_stream_destroy(struct child_process *cmd,
 				       ERROR_OBJECT_NOT_FOUND);
 	}
 	if (close_child_fds) {
-		if (bridge->child_input_fd >= 0)
+		if (bridge->child_input_fd >= 0) {
 			close(bridge->child_input_fd);
-		if (bridge->child_output_fd >= 0)
+			bridge->child_input_fd = -1;
+		}
+		if (bridge->child_output_fd >= 0) {
 			close(bridge->child_output_fd);
+			bridge->child_output_fd = -1;
+		}
 	}
 	if (bridge->input_handle)
 		FreeDosObject(DOS_FILEHANDLE, bridge->input_handle);
@@ -1357,23 +1406,85 @@ static void amiga_dos_stream_destroy(struct child_process *cmd,
 		DeleteMsgPort(bridge->port);
 	if (bridge->seglist)
 		UnLoadSeg(bridge->seglist);
+	bridge->input_handle = NULL;
+	bridge->output_handle = NULL;
+	bridge->port = NULL;
+	bridge->seglist = 0;
+	if (!free_memory)
+		return;
 	free(bridge->arguments);
 	free(bridge);
+}
+
+static void amiga_dos_stream_destroy(struct child_process *cmd,
+				     int close_child_fds)
+{
+	struct amiga_dos_stream_bridge *bridge =
+		(struct amiga_dos_stream_bridge *)
+			cmd->amiga_dos_stream_bridge;
+
+	if (!bridge)
+		return;
+	amiga_dos_stream_unregister(bridge);
+	amiga_dos_stream_release(bridge, close_child_fds, 1);
 	cmd->amiga_dos_stream_bridge = NULL;
 }
 
-static void amiga_debug_exec_error(int error)
+static int amiga_dos_stream_any_running(void)
 {
-	char message[128];
-	int length;
+	struct amiga_dos_stream_bridge *bridge;
 
-	length = snprintf(message, sizeof(message),
-			  "amiga-spawn: exec/setup errno=%d (%s)\n",
-			  error, strerror(error));
-	if (length > 0)
-		amiga_debug_write(message,
-				  length < (int)sizeof(message) ?
-				  (size_t)length : sizeof(message) - 1);
+	for (bridge = amiga_dos_stream_bridges; bridge; bridge = bridge->next)
+		if (!bridge->child_done)
+			return 1;
+	return 0;
+}
+
+/*
+ * A native child runs code from Git's segment and uses Git's port and
+ * memory, so Git must not exit before it.  Ask it to stop, then wait.
+ */
+static void amiga_dos_stream_stop_children(int in_signal)
+{
+	struct amiga_dos_stream_bridge *bridge;
+
+	for (bridge = amiga_dos_stream_bridges; bridge; bridge = bridge->next) {
+		if (bridge->child_input_fd >= 0) {
+			close(bridge->child_input_fd);
+			bridge->child_input_fd = -1;
+		}
+		if (bridge->child_output_fd >= 0) {
+			close(bridge->child_output_fd);
+			bridge->child_output_fd = -1;
+		}
+		/* The child sets child_done under Forbid() and then exits. */
+		Forbid();
+		if (!bridge->child_done)
+			Signal((struct Task *)(intptr_t)bridge->pid,
+			       SIGBREAKF_CTRL_C);
+		Permit();
+	}
+	while (amiga_dos_stream_any_running()) {
+		amiga_dos_stream_service_all();
+		if (amiga_dos_stream_any_running())
+			amiga_dos_stream_sleep();
+	}
+	while ((bridge = amiga_dos_stream_bridges) != NULL) {
+		amiga_dos_stream_bridges = bridge->next;
+		amiga_dos_stream_release(bridge, 0, !in_signal);
+	}
+}
+
+static void amiga_dos_stream_atexit(void)
+{
+	amiga_dos_stream_stop_children(0);
+}
+
+static void amiga_dos_stream_on_signal(int sig)
+{
+	amiga_dos_stream_stop_children(1);
+	sigchain_pop(sig);
+	raise(sig);
 }
 
 static void amiga_debug_exec_path(const char *path)
@@ -1404,6 +1515,8 @@ static void amiga_native_child_entry(void)
 			    bridge->arguments_length);
 	Flush(Output());
 	bridge->exit_code = result < 0 ? 127 : result;
+	/* Exit while forbidden: this code lives in Git's segment. */
+	Forbid();
 	bridge->child_done = 1;
 }
 
@@ -1512,16 +1625,10 @@ static pid_t amiga_spawn(const struct child_process *cmd, struct strvec *argv,
 {
 	pid_t pid;
 
-	amiga_debug_enabled = !!getenv("GIT_AMIGA_DEBUG");
-	amiga_debug_exec_path(argv->v[1]);
-	amiga_debug_write("amiga-spawn: before vfork\n", sizeof("amiga-spawn: before vfork\n") - 1);
 	amiga_exec_errno = 0;
 	pid = vfork();
-	if (pid) {
-		amiga_debug_write("amiga-spawn: parent resumed\n", sizeof("amiga-spawn: parent resumed\n") - 1);
+	if (pid)
 		return pid;
-	}
-	amiga_debug_child_write("amiga-spawn: child entered\n", sizeof("amiga-spawn: child entered\n") - 1);
 
 	if (cmd->no_stdin) {
 		if (dup2(null_fd, 0) < 0)
@@ -1577,15 +1684,11 @@ static pid_t amiga_spawn(const struct child_process *cmd, struct strvec *argv,
 	if (cmd->dir && chdir(cmd->dir))
 		goto fail;
 
-	amiga_debug_child_write("amiga-spawn: before execve\n", sizeof("amiga-spawn: before execve\n") - 1);
 	execve(argv->v[1], (char *const *) argv->v + 1, childenv);
-	if (errno == ENOEXEC) {
-		amiga_debug_child_write("amiga-spawn: fallback shell execve\n", sizeof("amiga-spawn: fallback shell execve\n") - 1);
+	if (errno == ENOEXEC)
 		execve(argv->v[0], (char *const *) argv->v, childenv);
-	}
 fail:
 	amiga_exec_errno = errno ? errno : ENOEXEC;
-	amiga_debug_child_write("amiga-spawn: exec/setup failed\n", sizeof("amiga-spawn: exec/setup failed\n") - 1);
 	_exit(127);
 }
 #endif
@@ -1594,9 +1697,17 @@ static int create_child_stream_pair(int pair[2],
 				   const struct child_process *cmd)
 {
 #ifdef __AMIGA__
-	if (cmd->use_amiga_tcp_streams ||
-	    git_env_bool("GIT_AMIGA_SSH_TCP_STREAMS", 1))
+	static int tcp_streams_unavailable;
+
+	if (cmd->use_amiga_tcp_streams)
 		return amiga_tcp_stream_pair(pair);
+	if (!tcp_streams_unavailable &&
+	    git_env_bool("GIT_AMIGA_SSH_TCP_STREAMS", 1)) {
+		if (!amiga_tcp_stream_pair(pair))
+			return 0;
+		/* Local commands must keep working without a TCP/IP stack. */
+		tcp_streams_unavailable = 1;
+	}
 #endif
 	return pipe(pair);
 }
@@ -1613,9 +1724,6 @@ int start_command(struct child_process *cmd)
 
 #ifdef __AMIGA__
 	amiga_debug_enabled = !!getenv("GIT_AMIGA_DEBUG");
-	if (cmd->use_amiga_tcp_streams)
-		amiga_debug_write("amiga-stream: start-command\n",
-				  sizeof("amiga-stream: start-command\n") - 1);
 #endif
 
 	/*
@@ -1625,9 +1733,6 @@ int start_command(struct child_process *cmd)
 
 	need_in = !cmd->no_stdin && cmd->in < 0;
 	if (need_in) {
-		if (cmd->use_amiga_tcp_streams)
-			amiga_debug_write("amiga-stream: stdin pair begin\n",
-					  sizeof("amiga-stream: stdin pair begin\n") - 1);
 		if (create_child_stream_pair(fdin, cmd) < 0) {
 			failed_errno = errno;
 			if (cmd->out > 0)
@@ -1635,9 +1740,6 @@ int start_command(struct child_process *cmd)
 			str = "standard input";
 			goto fail_pipe;
 		}
-		if (cmd->use_amiga_tcp_streams)
-			amiga_debug_write("amiga-stream: stdin pair ready\n",
-					  sizeof("amiga-stream: stdin pair ready\n") - 1);
 		cmd->in = fdin[1];
 	}
 
@@ -1645,9 +1747,6 @@ int start_command(struct child_process *cmd)
 		&& !cmd->stdout_to_stderr
 		&& cmd->out < 0;
 	if (need_out) {
-		if (cmd->use_amiga_tcp_streams)
-			amiga_debug_write("amiga-stream: stdout pair begin\n",
-					  sizeof("amiga-stream: stdout pair begin\n") - 1);
 		if (create_child_stream_pair(fdout, cmd) < 0) {
 			failed_errno = errno;
 			if (need_in)
@@ -1657,17 +1756,11 @@ int start_command(struct child_process *cmd)
 			str = "standard output";
 			goto fail_pipe;
 		}
-		if (cmd->use_amiga_tcp_streams)
-			amiga_debug_write("amiga-stream: stdout pair ready\n",
-					  sizeof("amiga-stream: stdout pair ready\n") - 1);
 		cmd->out = fdout[0];
 	}
 
 	need_err = !cmd->no_stderr && cmd->err < 0;
 	if (need_err) {
-		if (cmd->use_amiga_tcp_streams)
-			amiga_debug_write("amiga-stream: stderr pair begin\n",
-					  sizeof("amiga-stream: stderr pair begin\n") - 1);
 		if (create_child_stream_pair(fderr, cmd) < 0) {
 			failed_errno = errno;
 			if (need_in)
@@ -1686,9 +1779,6 @@ fail_pipe:
 			errno = failed_errno;
 			return -1;
 		}
-		if (cmd->use_amiga_tcp_streams)
-			amiga_debug_write("amiga-stream: stderr pair ready\n",
-					  sizeof("amiga-stream: stderr pair ready\n") - 1);
 		cmd->err = fderr[0];
 	}
 
@@ -1775,7 +1865,6 @@ fail_pipe:
 				       need_in ? fdin : NULL,
 				       need_out ? fdout : NULL,
 				       need_err ? fderr : NULL);
-	amiga_debug_write("start_command: spawn returned\n", sizeof("start_command: spawn returned\n") - 1);
 	failed_errno = errno;
 	if (cmd->pid < 0) {
 		if (bridge)
@@ -1784,7 +1873,6 @@ fail_pipe:
 			error_errno("cannot vfork() for %s", cmd->args.v[0]);
 	} else if (amiga_exec_errno) {
 		failed_errno = amiga_exec_errno;
-		amiga_debug_exec_error(failed_errno);
 		waitpid(cmd->pid, NULL, 0);
 		cmd->pid = -1;
 		errno = failed_errno;
@@ -2198,8 +2286,35 @@ void check_pipe(int err)
 }
 
 #if defined(NO_PTHREADS) && defined(__AMIGA__)
-/* ixemul has no fork(): run the procedure to completion, spooling output to T:. */
-static char amiga_async_path[32];
+/* ixemul has no fork(): run to completion, spooling output to disk. */
+static char *amiga_async_path;
+static int amiga_async_cleanup_installed;
+
+static void amiga_async_cleanup(void)
+{
+	if (amiga_async_path && *amiga_async_path) {
+		unlink(amiga_async_path);
+		*amiga_async_path = '\0';
+	}
+}
+
+static void amiga_async_cleanup_on_signal(int sig)
+{
+	amiga_async_cleanup();
+	sigchain_pop(sig);
+	raise(sig);
+}
+
+static int amiga_async_install_cleanup(void)
+{
+	if (amiga_async_cleanup_installed)
+		return 0;
+	if (atexit(amiga_async_cleanup))
+		return -1;
+	sigchain_push_common(amiga_async_cleanup_on_signal);
+	amiga_async_cleanup_installed = 1;
+	return 0;
+}
 
 static int amiga_run_async(struct async *async)
 {
@@ -2214,18 +2329,46 @@ static int amiga_run_async(struct async *async)
 
 	fflush(NULL);
 	if (async->out < 0) {
-		if (*amiga_async_path)
+		const char *directory = getenv("GIT_AMIGA_ASYNC_DIR");
+		struct strbuf path = STRBUF_INIT;
+
+		if (amiga_async_path)
 			BUG("nested async procedure on AmigaOS");
-		xsnprintf(amiga_async_path, sizeof(amiga_async_path),
-			  "/T/git-async-XXXXXX");
+		if (amiga_async_install_cleanup()) {
+			if (async->in > 0)
+				close(async->in);
+			return error_errno("cannot register async spool cleanup");
+		}
+		if (!directory || !*directory)
+			directory = "/T";
+		strbuf_addstr(&path, directory);
+		/* "Work:" must not become "Work:/", which names a parent. */
+		if (path.buf[path.len - 1] != '/' &&
+		    path.buf[path.len - 1] != ':')
+			strbuf_addch(&path, '/');
+		strbuf_addstr(&path, "git-async-XXXXXX");
+		amiga_async_path = strbuf_detach(&path, NULL);
 		fd = mkstemp(amiga_async_path);
 		if (fd < 0) {
-			*amiga_async_path = '\0';
+			free(amiga_async_path);
+			amiga_async_path = NULL;
 			if (async->in > 0)
 				close(async->in);
 			return error_errno("cannot create async spool file");
 		}
 		proc_out = dup(fd);
+		if (proc_out < 0) {
+			int saved_errno = errno;
+
+			close(fd);
+			amiga_async_cleanup();
+			free(amiga_async_path);
+			amiga_async_path = NULL;
+			if (async->in > 0)
+				close(async->in);
+			errno = saved_errno;
+			return error_errno("cannot duplicate async spool file");
+		}
 	} else {
 		proc_out = async->out ? async->out : -1;
 	}
@@ -2364,10 +2507,9 @@ error:
 int finish_async(struct async *async)
 {
 #if defined(NO_PTHREADS) && defined(__AMIGA__)
-	if (*amiga_async_path) {
-		unlink(amiga_async_path);
-		*amiga_async_path = '\0';
-	}
+	amiga_async_cleanup();
+	free(amiga_async_path);
+	amiga_async_path = NULL;
 	invalidate_lstat_cache();
 	return async->pid;
 #elif defined(NO_PTHREADS)
