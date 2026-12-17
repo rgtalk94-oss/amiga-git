@@ -245,6 +245,12 @@ static inline int git_is_dir_sep(int c)
 #define is_dir_sep git_is_dir_sep
 #endif
 
+#ifdef __AMIGA__
+/* "RAM:x"-style paths; see compat/amiga/path.c. */
+int amiga_is_volume_path(const char *path);
+int amiga_volume_path_to_posix(const char *path, char *buf, unsigned long len);
+#endif
+
 #ifndef platform_has_symlinks
 #define platform_has_symlinks() 1
 #endif

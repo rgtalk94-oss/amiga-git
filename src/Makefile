@@ -2378,7 +2378,7 @@ ifdef RUNTIME_PREFIX
 
         ifdef HAVE_AMIGA_PROGRAM_DIR
 		BASIC_CFLAGS += -DHAVE_AMIGA_PROGRAM_DIR
-		COMPAT_OBJS += compat/amiga/exec-path.o compat/amiga/time.o compat/amiga/amissl.o compat/amiga/bsdsocket.o
+		COMPAT_OBJS += compat/amiga/exec-path.o compat/amiga/path.o compat/amiga/time.o compat/amiga/amissl.o compat/amiga/bsdsocket.o
         endif
 
 endif

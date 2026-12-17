@@ -19,6 +19,7 @@
 #include "compat/nonblock.h"
 
 #ifdef __AMIGA__
+#include "alias.h"
 #include <arpa/inet.h>
 #include <dos/dos.h>
 #define __USE_NEW_TIMEVAL__
@@ -309,6 +310,47 @@ char *git_shell_path(void)
 #endif
 }
 
+#ifdef __AMIGA__
+/*
+ * AmigaOS has no POSIX shell. Split quoted command lines such as the
+ * "git-upload-pack '<path>'" built by local transports, and run dashed
+ * git-* commands that are not installed through the git dispatcher.
+ */
+static const char **prepare_shell_cmd(struct strvec *out, const char **argv)
+{
+	const char **words;
+	char *line, *program = NULL;
+	int nr;
+
+	if (!argv[0])
+		BUG("shell command is empty");
+
+	line = xstrdup(argv[0]);
+	nr = split_cmdline(line, &words);
+	if (nr <= 0) {
+		free(line);
+		strvec_pushv(out, argv);
+		return out->v;
+	}
+
+	if (starts_with(words[0], "git-") && words[0][4] &&
+	    !strchr(words[0], '/') && !strchr(words[0], ':') &&
+	    !(program = locate_in_PATH(words[0]))) {
+		strvec_push(out, "git");
+		strvec_push(out, words[0] + 4);
+	} else {
+		free(program);
+		strvec_push(out, words[0]);
+	}
+	for (int i = 1; i < nr; i++)
+		strvec_push(out, words[i]);
+	strvec_pushv(out, argv + 1);
+
+	free(words);
+	free(line);
+	return out->v;
+}
+#else
 static const char **prepare_shell_cmd(struct strvec *out, const char **argv)
 {
 	if (!argv[0])
@@ -331,6 +373,7 @@ static const char **prepare_shell_cmd(struct strvec *out, const char **argv)
 	strvec_pushv(out, argv);
 	return out->v;
 }
+#endif
 
 #ifndef GIT_WINDOWS_NATIVE
 static int child_notifier = -1;
@@ -749,7 +792,15 @@ struct amiga_dos_stream_bridge {
 static struct amiga_dos_stream_bridge *amiga_dos_stream_bridges;
 
 static void amiga_debug_write(const char *message, size_t length);
-static int amiga_dos_stream_set_nonblocking(int fd);
+static int amiga_tcp_stream_set_blocking(int fd, int blocking)
+{
+	int flags = fcntl(fd, F_GETFL);
+
+	if (flags < 0)
+		return -1;
+	flags = blocking ? flags & ~O_NONBLOCK : flags | O_NONBLOCK;
+	return fcntl(fd, F_SETFL, flags) < 0 ? -1 : 0;
+}
 static pid_t amiga_dos_stream_waitpid(pid_t pid, int *status);
 
 static void amiga_debug_socket_failure(int error)
@@ -844,7 +895,7 @@ static int amiga_tcp_accept_with_timeout(int fd)
 #endif
 }
 
-static int amiga_tcp_stream_pair(int pair[2])
+static int amiga_tcp_stream_pair(int pair[2], int nonblocking)
 {
 	struct sockaddr_in address;
 	socklen_t address_length = sizeof(address);
@@ -874,8 +925,12 @@ static int amiga_tcp_stream_pair(int pair[2])
 	accepted = amiga_tcp_accept_with_timeout(listener);
 	if (accepted < 0)
 		goto failed;
-	if (amiga_dos_stream_set_nonblocking(connected) < 0 ||
-	    amiga_dos_stream_set_nonblocking(accepted) < 0)
+	/*
+	 * Only the DOS stream bridge copes with EAGAIN. ixemul children read
+	 * through stdio, and accept() may inherit O_NONBLOCK from the listener.
+	 */
+	if (amiga_tcp_stream_set_blocking(connected, !nonblocking) < 0 ||
+	    amiga_tcp_stream_set_blocking(accepted, !nonblocking) < 0)
 		goto failed;
 
 	close(listener);
@@ -898,17 +953,24 @@ failed:
 
 static void amiga_debug_write(const char *message, size_t length)
 {
+	static int fd = -2;
 	int saved_errno = errno;
 
 	if (amiga_debug_enabled) {
-		const char *path = getenv("GIT_AMIGA_DEBUG_FILE");
-		int fd = path && *path ?
-			open(path, O_WRONLY | O_CREAT | O_APPEND, 0666) : -1;
+		/*
+		 * Open the log once: reopening it for every message left
+		 * stale locks and hangs when Ctrl+C interrupted a push.
+		 */
+		if (fd == -2) {
+			const char *path = getenv("GIT_AMIGA_DEBUG_FILE");
 
-		if (fd >= 0) {
-			(void)write(fd, message, length);
-			close(fd);
+			fd = path && *path ?
+				open(path, O_WRONLY | O_CREAT | O_APPEND, 0666) : -1;
+			if (fd >= 0)
+				set_cloexec(fd);
 		}
+		if (fd >= 0)
+			(void)write(fd, message, length);
 		(void)write(2, message, length);
 	}
 	errno = saved_errno;
@@ -929,15 +991,6 @@ static void amiga_dos_stream_reply(struct DosPacket *packet,
 				   LONG result, LONG error)
 {
 	ReplyPkt(packet, result, error);
-}
-
-static int amiga_dos_stream_set_nonblocking(int fd)
-{
-	int flags = fcntl(fd, F_GETFL);
-
-	if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0)
-		return -1;
-	return 0;
 }
 
 static struct amiga_dos_stream_bridge *
@@ -1606,6 +1659,9 @@ static pid_t amiga_native_spawn(struct strvec *argv,
 				  TAG_DONE);
 	if (child)
 		child->pr_Task.tc_UserData = bridge;
+	/* V40 ignores NP_Error; set the error stream before the child runs. */
+	if (child && !child->pr_CES)
+		child->pr_CES = error_handle;
 	Permit();
 	free(dos_path);
 
@@ -1700,10 +1756,10 @@ static int create_child_stream_pair(int pair[2],
 	static int tcp_streams_unavailable;
 
 	if (cmd->use_amiga_tcp_streams)
-		return amiga_tcp_stream_pair(pair);
+		return amiga_tcp_stream_pair(pair, 1);
 	if (!tcp_streams_unavailable &&
 	    git_env_bool("GIT_AMIGA_SSH_TCP_STREAMS", 1)) {
-		if (!amiga_tcp_stream_pair(pair))
+		if (!amiga_tcp_stream_pair(pair, 0))
 			return 0;
 		/* Local commands must keep working without a TCP/IP stack. */
 		tcp_streams_unavailable = 1;

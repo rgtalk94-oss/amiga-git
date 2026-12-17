@@ -27,6 +27,10 @@ char *prefix_filename_except_for_dash(const char *prefix, const char *path);
 
 static inline int is_absolute_path(const char *path)
 {
+#ifdef __AMIGA__
+	if (amiga_is_volume_path(path))
+		return 1;
+#endif
 	return is_dir_sep(path[0]) || has_dos_drive_prefix(path);
 }
 

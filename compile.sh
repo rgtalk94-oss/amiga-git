@@ -15,7 +15,7 @@ case "$#" in
 					'Usage: ./compile.sh' \
 					'Build Git for AmigaOS 3 with GCC 16.2, ixemul and AmiSSL HTTPS.' \
 					'Environment: GIT_AMIGA_SDK_IMAGE, GIT_AMIGA_CPU (68020 or 68060),' \
-					'             GIT_AMIGA_JOBS'
+					'             GIT_AMIGA_JOBS, GIT_AMIGA_DATE (dd.mm.yyyy, default today)'
 				exit 0
 				;;
 			*) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
@@ -50,7 +50,11 @@ if [ -z "$GIT_UPSTREAM_VERSION" ]; then
 	printf '%s\n' 'Cannot read the Git version from src/GIT-VERSION-GEN.' >&2
 	exit 1
 fi
-AMIGA_DATE=$(date +%d.%m.%Y)
+AMIGA_DATE=${GIT_AMIGA_DATE:-$(date +%d.%m.%Y)}
+case "$AMIGA_DATE" in
+	[0-3][0-9].[01][0-9].[0-9][0-9][0-9][0-9]) ;;
+	*) printf 'Invalid GIT_AMIGA_DATE: %s (expected dd.mm.yyyy)\n' "$AMIGA_DATE" >&2; exit 2 ;;
+esac
 VERSION_FLAGS="-DAMIGA_GIT_VERSION=$AMIGA_GIT_VERSION -DAMIGA_GIT_UPSTREAM=$GIT_UPSTREAM_VERSION -DAMIGA_VER_DATE=$AMIGA_DATE -DAMIGA_VER_CPU=$CPU"
 
 if ! command -v docker >/dev/null 2>&1; then
@@ -131,6 +135,7 @@ make -B -j"$GIT_AMIGA_JOBS" git git-remote-http git-remote-https \
 	NO_PTHREADS=YesPlease NO_UNIX_SOCKETS=YesPlease NO_IPV6=YesPlease \
 	NO_STRLCPY=YesPlease NO_NSEC=YesPlease NO_PREAD=YesPlease \
 	NO_STRTOUMAX=YesPlease \
+	NO_TRUSTABLE_FILEMODE=YesPlease \
 	NO_RUST=YesPlease \
 	prefix=/usr/local gitexecdir=bin \
 	RUNTIME_PREFIX=YesPlease HAVE_AMIGA_PROGRAM_DIR=YesPlease \

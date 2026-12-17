@@ -24,15 +24,18 @@ Les exécutables `git`, `git-remote-http` et `git-remote-https` sont placés dan
 
 ### Versions
 
-L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIGA-VERSION) ; ses changements sont listés dans [CHANGES-AMIGA](CHANGES-AMIGA). La version de Git d’origine reste celle de `DEF_VER` dans `src/GIT-VERSION-GEN`. `git --version` affiche par exemple `git version 2.56.GIT (Amiga-Git 1.1)`, et la commande AmigaDOS `Version` lit `Amiga-Git 1.1 (<date>) Git 2.56.GIT <CPU>`.
+L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIGA-VERSION) ; ses changements sont listés dans [CHANGES-AMIGA](CHANGES-AMIGA). La version de Git d’origine reste celle de `DEF_VER` dans `src/GIT-VERSION-GEN`. `git --version` affiche par exemple `git version 2.56.GIT (Amiga-Git 1.2)`, et la commande AmigaDOS `Version` lit `Amiga-Git 1.2 (<date>) Git 2.56.GIT <CPU>`. La date est celle de la compilation ; `GIT_AMIGA_DATE=jj.mm.aaaa` en fixe une autre.
 
 ### Utilisation sur Amiga
 
 - Nécessite `ixemul.library`, `bsdsocket.library` et AmiSSL 5.27 ou ultérieur (avec `z.library`).
+- Lancer Git avec une pile d’au moins 100000 octets (`Stack 100000`).
 - Les dépôts doivent être sur un système de fichiers à noms longs (FFS `DOS\7`, PFS3, SFS ou `RAM:`) : les noms d’objets Git dépassent 31 caractères.
 - Les packs reçus sont stockés temporairement dans `T:`. `GIT_AMIGA_ASYNC_DIR` permet de choisir un autre répertoire (chemin ixemul, par ex. `/Work/git-temp`).
 - Les processus enfants communiquent par TCP local ; sans pile TCP/IP, les commandes locales reviennent aux pipes. `GIT_AMIGA_SSH_TCP_STREAMS=0` force les pipes.
 - `GIT_AMIGA_DEBUG=1` affiche les erreurs de flux TCP et le client SSH lancé.
+- Les dépôts locaux acceptent les chemins AmigaDOS (`RAM:depot`, `Work:git/projet`) si le volume ou l’assign existe ; sinon, `hôte:chemin` reste une adresse SSH.
+- Les nouveaux dépôts utilisent `core.fileMode=false`, car AmigaDOS marque les fichiers exécutables par défaut. Pour un dépôt créé avec Amiga-Git 1.1 ou antérieur : `git config core.fileMode false`.
 
 Git est distribué sous licence GPLv2 ; voir [COPYING](COPYING).
 
@@ -60,14 +63,17 @@ The `git`, `git-remote-http` and `git-remote-https` executables are placed in `b
 
 ### Versions
 
-The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VERSION); its changes are listed in [CHANGES-AMIGA](CHANGES-AMIGA). The upstream Git version remains `DEF_VER` in `src/GIT-VERSION-GEN`. `git --version` prints for example `git version 2.56.GIT (Amiga-Git 1.1)`, and the AmigaDOS `Version` command reads `Amiga-Git 1.1 (<date>) Git 2.56.GIT <CPU>`.
+The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VERSION); its changes are listed in [CHANGES-AMIGA](CHANGES-AMIGA). The upstream Git version remains `DEF_VER` in `src/GIT-VERSION-GEN`. `git --version` prints for example `git version 2.56.GIT (Amiga-Git 1.2)`, and the AmigaDOS `Version` command reads `Amiga-Git 1.2 (<date>) Git 2.56.GIT <CPU>`. The date is the build date; `GIT_AMIGA_DATE=dd.mm.yyyy` sets another one.
 
 ### Using it on the Amiga
 
 - Requires `ixemul.library`, `bsdsocket.library` and AmiSSL 5.27 or later (with `z.library`).
+- Run Git with a stack of at least 100000 bytes (`Stack 100000`).
 - Repositories must live on a filesystem with long file names (FFS `DOS\7`, PFS3, SFS or `RAM:`): Git object names exceed 31 characters.
 - Received packs are spooled in `T:`. Set `GIT_AMIGA_ASYNC_DIR` to use another directory (ixemul path, e.g. `/Work/git-temp`).
 - Child processes talk over local TCP; without a TCP/IP stack, local commands fall back to pipes. `GIT_AMIGA_SSH_TCP_STREAMS=0` forces pipes.
 - `GIT_AMIGA_DEBUG=1` reports TCP stream errors and the SSH client being started.
+- Local repositories accept AmigaDOS paths (`RAM:repo`, `Work:git/project`) when the volume or assign exists; otherwise `host:path` remains an SSH address.
+- New repositories use `core.fileMode=false`, as AmigaDOS marks files executable by default. For a repository created with Amiga-Git 1.1 or earlier, run `git config core.fileMode false`.
 
 Git is distributed under the GPLv2; see [COPYING](COPYING).

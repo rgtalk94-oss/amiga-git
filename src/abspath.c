@@ -85,6 +85,9 @@ static char *strbuf_realpath_1(struct strbuf *resolved, const char *path,
 	char *retval = NULL;
 	int num_symlinks = 0;
 	struct stat st;
+#ifdef __AMIGA__
+	char amiga_path[PATH_MAX];
+#endif
 
 	if (!*path) {
 		if (flags & REALPATH_DIE_ON_ERROR)
@@ -93,6 +96,10 @@ static char *strbuf_realpath_1(struct strbuf *resolved, const char *path,
 			goto error_out;
 	}
 
+#ifdef __AMIGA__
+	if (!amiga_volume_path_to_posix(path, amiga_path, sizeof(amiga_path)))
+		path = amiga_path;
+#endif
 	strbuf_addstr(&remaining, path);
 	get_root_part(resolved, &remaining);
 
@@ -292,8 +299,16 @@ char *prefix_filename_except_for_dash(const char *pfx, const char *arg)
 
 void strbuf_add_absolute_path(struct strbuf *sb, const char *path)
 {
+#ifdef __AMIGA__
+	char amiga_path[PATH_MAX];
+#endif
+
 	if (!*path)
 		die("The empty string is not a valid path");
+#ifdef __AMIGA__
+	if (!amiga_volume_path_to_posix(path, amiga_path, sizeof(amiga_path)))
+		path = amiga_path;
+#endif
 	if (!is_absolute_path(path)) {
 		struct stat cwd_stat, pwd_stat;
 		size_t orig_len = sb->len;
