@@ -122,3 +122,36 @@ int amiga_volume_path_to_posix(const char *path, char *buf, unsigned long len)
 	*buf = '\0';
 	return 0;
 }
+
+/*
+ * Some Amiga DOS handlers make ixemul opendir() fail without setting errno
+ * when an object-directory fanout is absent.  Confirm absence with dos.library
+ * so callers can distinguish the normal missing-directory case from I/O errors.
+ */
+int amiga_path_is_missing(const char *path)
+{
+	struct ExecBase *SysBase = *(struct ExecBase **)4;
+	struct DosLibrary *DOSBase;
+	struct Process *me;
+	APTR old_window;
+	BPTR lock;
+	LONG dos_error = 0;
+	int missing;
+
+	DOSBase = (struct DosLibrary *)OpenLibrary((CONST_STRPTR)"dos.library", 36);
+	if (!DOSBase)
+		return 0;
+	me = (struct Process *)FindTask(NULL);
+	old_window = me->pr_WindowPtr;
+	me->pr_WindowPtr = (APTR)-1;
+	lock = Lock((STRPTR)path, SHARED_LOCK);
+	if (lock)
+		UnLock(lock);
+	else
+		dos_error = IoErr();
+	me->pr_WindowPtr = old_window;
+	CloseLibrary((struct Library *)DOSBase);
+	missing = dos_error == ERROR_OBJECT_NOT_FOUND ||
+		dos_error == ERROR_DIR_NOT_FOUND;
+	return missing;
+}

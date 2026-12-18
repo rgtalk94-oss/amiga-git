@@ -1059,7 +1059,15 @@ int for_each_file_in_obj_subdir(unsigned int subdir_nr,
 
 	dir = opendir(path->buf);
 	if (!dir) {
-		if (errno != ENOENT)
+		int missing = errno == ENOENT;
+#ifdef __AMIGA__
+		if (!missing && !errno) {
+			missing = amiga_path_is_missing(path->buf);
+			if (!missing)
+				errno = EIO;
+		}
+#endif
+		if (!missing)
 			r = error_errno(_("unable to open %s"), path->buf);
 		strbuf_setlen(path, origlen);
 		return r;
