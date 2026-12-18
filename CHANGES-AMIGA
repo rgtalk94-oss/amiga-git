@@ -7,15 +7,10 @@ Amiga-Git changelog
 - New repositories set core.fileMode=false: files are no longer 100755.
 - Error messages from SSH servers are now shown, e.g. for a missing repo.
 - Interrupting a push with GIT_AMIGA_DEBUG_FILE set no longer hangs Git.
-- SSH 1.2: added a native scp client over SFTP, with -r, -P and * wildcards.
-- SSH 1.2: scp can resume (--resume), copy between hosts and use -O (SCP).
-- SSH 1.2: ssh reads ENVARC:ssh/config and handles terminal resizing.
-- SSH 1.2: sshd accepts 32 KiB SFTP writes and closes SFTP channels cleanly.
-- SSH 1.2: sshd keeps a separate SFTP read buffer for each connection.
-- SSH 1.2: sshd no longer hangs when SFTP clients list a directory.
-- SSH 1.1: sshd passes binary data unchanged to commands run without a pty.
-- SSH 1.1: ssh forwards remote error output to the error stream under Git.
-- SSHCore reports library revision 1.2 through Exec, matching its $VER tag.
+- Added native scp over SFTP with -r, custom ports (-P) and wildcards.
+- scp supports --resume, copies between remote hosts and legacy SCP (-O).
+- ssh reads ENVARC:ssh/config and forwards terminal size changes.
+- ssh and scp try ENVARC:ssh/id_25519, then ENVARC:ssh/id_ed25519.
 
 1.1 (17.12.2026, Git 2.56.GIT)
 - Fixed SSH pushes hanging on packs larger than the socket buffer.

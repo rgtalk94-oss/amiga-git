@@ -28,7 +28,7 @@ L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIG
 
 ### Utilisation sur Amiga
 
-- Nécessite `ixemul.library`, `bsdsocket.library` et AmiSSL 5.27 ou ultérieur (avec `z.library`).
+- Nécessite `ixemul.library` 80 ou ultérieur (compilé et testé avec 80.2), `bsdsocket.library` et AmiSSL 5.27 ou ultérieur (avec `z.library`).
 - Lancer Git avec une pile d’au moins 100000 octets (`Stack 100000`).
 - Les dépôts doivent être sur un système de fichiers à noms longs (FFS `DOS\7`, PFS3, SFS ou `RAM:`) : les noms d’objets Git dépassent 31 caractères.
 - Les packs reçus sont stockés temporairement dans `T:`. `GIT_AMIGA_ASYNC_DIR` permet de choisir un autre répertoire (chemin ixemul, par ex. `/Work/git-temp`).
@@ -67,7 +67,7 @@ The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VER
 
 ### Using it on the Amiga
 
-- Requires `ixemul.library`, `bsdsocket.library` and AmiSSL 5.27 or later (with `z.library`).
+- Requires `ixemul.library` 80 or later (built and tested with 80.2), `bsdsocket.library` and AmiSSL 5.27 or later (with `z.library`).
 - Run Git with a stack of at least 100000 bytes (`Stack 100000`).
 - Repositories must live on a filesystem with long file names (FFS `DOS\7`, PFS3, SFS or `RAM:`): Git object names exceed 31 characters.
 - Received packs are spooled in `T:`. Set `GIT_AMIGA_ASYNC_DIR` to use another directory (ixemul path, e.g. `/Work/git-temp`).
