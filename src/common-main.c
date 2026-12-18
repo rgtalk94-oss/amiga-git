@@ -2,8 +2,13 @@
 #include "common-init.h"
 
 #if defined(__AMIGA__)
-/* ixemul's crt0 grows the stack to this size; its 16 KiB default overflows. */
-int __stack = 1024 * 1024;
+/*
+ * ixemul's crt0 switches every Git process to a stack of this size; its
+ * 16 KiB default overflows.  The deepest use measured on AmigaOS was 72 KiB
+ * (clone, with a 64 KiB packet buffer on the stack), so 256 KiB leaves room
+ * while saving 768 KiB per process compared to 1 MiB.
+ */
+int __stack = 256 * 1024;
 #endif
 
 #if defined(__AMIGA__) && defined(AMIGA_GIT_VERSION) && defined(AMIGA_VER_DATE)

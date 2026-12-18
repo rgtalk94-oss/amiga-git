@@ -1,5 +1,14 @@
 Amiga-Git changelog
 
+1.3 (18.12.2026, Git 2.56.GIT)
+- Reduced load-time memory: Git by 11.8%; HTTP/HTTPS helpers by 47.4%.
+- Each Git process now reserves a 256 KiB stack instead of 1 MiB.
+- Smaller memory defaults: 64 KiB pack windows, 128 KiB caches and buffers.
+- Clone and fetch stream packs to index-pack instead of copying them to T:.
+- SSH and HTTPS clones were tested successfully with 10 MiB of free memory.
+- One git-remote-https helper serves http and https; git-remote-http is gone.
+- The readme lists commands unavailable without a POSIX shell (submodule...).
+
 1.2 (18.12.2026, Git 2.56.GIT)
 - Fixed HTTPS remotes failing with "remote helper 'https' aborted session".
 - Local clone, fetch and push work without git-upload-pack in C:.

@@ -31,7 +31,11 @@ static int trace_curl_redact = 1;
 long int git_curl_ipresolve = CURL_IPRESOLVE_WHATEVER;
 int active_requests;
 int http_is_verbose;
+#ifdef GIT_AMIGA_SMALL_MEMORY
+ssize_t http_post_buffer = 2 * LARGE_PACKET_MAX;
+#else
 ssize_t http_post_buffer = 16 * LARGE_PACKET_MAX;
+#endif
 
 static int min_curl_sessions = 1;
 static int curl_session_count;

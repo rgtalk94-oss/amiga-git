@@ -123,11 +123,11 @@ make -C lib -j"$GIT_AMIGA_JOBS" \
 cd /project/src
 # ixemul uses K&R signal prototypes (C23 breaks them) and its libc defines
 # localtime_r and gmtime_r twice.
-make -B -j"$GIT_AMIGA_JOBS" git git-remote-http git-remote-https \
+make -B -j"$GIT_AMIGA_JOBS" git git-remote-http \
 	uname_S=AmigaOS uname_M=m68k HOST_CPU=m68k \
 	OBJECT_CREATION_USES_RENAMES=YesPlease \
-	CC=m68k-amigaos-gcc AR=m68k-amigaos-ar \
-	CFLAGS="-std=gnu17 -Os -fomit-frame-pointer -fgnu89-inline -DGIT_AMIGA_SMALL_MEMORY $GIT_AMIGA_CPU_FLAGS -mcrt=ixemul $GIT_AMIGA_VERSION_FLAGS" \
+	CC=m68k-amigaos-gcc AR=m68k-amigaos-gcc-ar \
+	CFLAGS="-std=gnu17 -Oz -flto=$GIT_AMIGA_JOBS -fomit-frame-pointer -fgnu89-inline -DGIT_AMIGA_SMALL_MEMORY $GIT_AMIGA_CPU_FLAGS -mcrt=ixemul $GIT_AMIGA_VERSION_FLAGS" \
 	LDFLAGS="-mcrt=ixemul -Wl,--allow-multiple-definition" \
 	NO_OPENSSL=YesPlease NO_EXPAT=YesPlease \
 	NO_GETTEXT=YesPlease NO_ICONV=YesPlease \
@@ -142,10 +142,13 @@ make -B -j"$GIT_AMIGA_JOBS" git git-remote-http git-remote-https \
 	CURL_CONFIG=/bin/false \
 	CURL_CFLAGS="-I$CURL_SOURCE_DIR/include -include netdb.h" \
 	CURL_LDFLAGS="-L$CURL_SOURCE_DIR/lib/.libs -lcurl -latomic -L$SDK/lib -lamisslstubs -lamisslauto -lz"
-test -x ./git && test -x ./git-remote-http && test -x ./git-remote-https
+test -x ./git && test -x ./git-remote-http
 mkdir -p /project/bin
-mv git git-remote-http git-remote-https /project/bin/
-test -x /project/bin/git && test -x /project/bin/git-remote-http && test -x /project/bin/git-remote-https
+# One curl helper serves http, https, ftp and ftps; see transport-helper.c.
+rm -f /project/bin/git-remote-http
+mv git /project/bin/
+mv git-remote-http /project/bin/git-remote-https
+test -x /project/bin/git && test -x /project/bin/git-remote-https
 '
 printf 'Built Amiga-Git %s (Git %s) for AmigaOS 3 (%s) with GCC 16.2 and AmiSSL HTTPS: %s/bin/git\n' \
 	"$AMIGA_GIT_VERSION" "$GIT_UPSTREAM_VERSION" "$CPU" "$SCRIPT_DIR"

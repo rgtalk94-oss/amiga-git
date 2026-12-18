@@ -143,7 +143,15 @@ static struct child_process *get_helper(struct transport *transport)
 	helper->out = -1;
 	helper->err = 0;
 #ifdef __AMIGA__
-	strvec_pushf(&helper->args, "git-remote-%s", data->name);
+	/*
+	 * One curl helper serves every scheme it handles: AmigaOS has no
+	 * reliable links, so only git-remote-https is installed.
+	 */
+	if (!strcmp(data->name, "http") || !strcmp(data->name, "ftp") ||
+	    !strcmp(data->name, "ftps"))
+		strvec_push(&helper->args, "git-remote-https");
+	else
+		strvec_pushf(&helper->args, "git-remote-%s", data->name);
 #else
 	strvec_pushf(&helper->args, "remote-%s", data->name);
 #endif

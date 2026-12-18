@@ -20,22 +20,25 @@ Le processeur cible par défaut est le 68060. Pour compiler en 68020 :
 GIT_AMIGA_CPU=68020 ./compile.sh
 ```
 
-Les exécutables `git`, `git-remote-http` et `git-remote-https` sont placés dans `bin/`.
+Les exécutables `git` et `git-remote-https` sont placés dans `bin/`. Ce helper unique sert les dépôts `http://` et `https://` (AmigaOS n’a pas de liens fiables).
 
 ### Versions
 
-L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIGA-VERSION) ; ses changements sont listés dans [CHANGES-AMIGA](CHANGES-AMIGA). La version de Git d’origine reste celle de `DEF_VER` dans `src/GIT-VERSION-GEN`. `git --version` affiche par exemple `git version 2.56.GIT (Amiga-Git 1.2)`, et la commande AmigaDOS `Version` lit `Amiga-Git 1.2 (<date>) Git 2.56.GIT <CPU>`. La date est celle de la compilation ; `GIT_AMIGA_DATE=jj.mm.aaaa` en fixe une autre.
+L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIGA-VERSION) ; ses changements sont listés dans [CHANGES-AMIGA](CHANGES-AMIGA). La version de Git d’origine reste celle de `DEF_VER` dans `src/GIT-VERSION-GEN`. `git --version` affiche par exemple `git version 2.56.GIT (Amiga-Git 1.3)`, et la commande AmigaDOS `Version` lit `Amiga-Git 1.3 (<date>) Git 2.56.GIT <CPU>`. La date est celle de la compilation ; `GIT_AMIGA_DATE=jj.mm.aaaa` en fixe une autre.
 
 ### Utilisation sur Amiga
 
 - Nécessite `ixemul.library` 80 ou ultérieur (compilé et testé avec 80.2), `bsdsocket.library` et AmiSSL 5.27 ou ultérieur (avec `z.library`).
 - Lancer Git avec une pile d’au moins 100000 octets (`Stack 100000`).
 - Les dépôts doivent être sur un système de fichiers à noms longs (FFS `DOS\7`, PFS3, SFS ou `RAM:`) : les noms d’objets Git dépassent 31 caractères.
-- Les packs reçus sont stockés temporairement dans `T:`. `GIT_AMIGA_ASYNC_DIR` permet de choisir un autre répertoire (chemin ixemul, par ex. `/Work/git-temp`).
+- Le clone et le fetch transmettent le pack reçu à `index-pack` au fil de l’eau. D’autres échanges (statut d’un push, filtres) utilisent un petit fichier temporaire dans `T:` ; `GIT_AMIGA_ASYNC_DIR` permet de choisir un autre répertoire (chemin ixemul, par ex. `/Work/git-temp`).
+- Pour économiser la mémoire, chaque processus Git réserve une pile de 256 Kio, et les fenêtres de packs, caches et tampons sont réduits (64 à 256 Kio) ; `core.packedGitWindowSize`, `core.packedGitLimit` et `core.deltaBaseCacheLimit` permettent de les augmenter.
 - Les processus enfants communiquent par TCP local ; sans pile TCP/IP, les commandes locales reviennent aux pipes. `GIT_AMIGA_SSH_TCP_STREAMS=0` force les pipes.
 - `GIT_AMIGA_DEBUG=1` affiche les erreurs de flux TCP et le client SSH lancé.
+- `GIT_AMIGA_SSH_IDENTITY_FILE` et `GIT_AMIGA_SSH_KNOWN_HOSTS_FILE` transmettent au client SSH natif une clé privée et un fichier `known_hosts` (chemins AmigaDOS).
 - Les dépôts locaux acceptent les chemins AmigaDOS (`RAM:depot`, `Work:git/projet`) si le volume ou l’assign existe ; sinon, `hôte:chemin` reste une adresse SSH.
 - Les nouveaux dépôts utilisent `core.fileMode=false`, car AmigaDOS marque les fichiers exécutables par défaut. Pour un dépôt créé avec Amiga-Git 1.1 ou antérieur : `git config core.fileMode false`.
+- AmigaOS n’ayant pas de shell POSIX, les commandes que Git implémente en scripts shell ne sont pas disponibles : `submodule`, `mergetool`, `difftool`, `filter-branch`, `request-pull`, `instaweb` et les stratégies de fusion `octopus` et `resolve`.
 
 Git est distribué sous licence GPLv2 ; voir [COPYING](COPYING).
 
@@ -59,21 +62,24 @@ The default target CPU is the 68060. To build for a 68020:
 GIT_AMIGA_CPU=68020 ./compile.sh
 ```
 
-The `git`, `git-remote-http` and `git-remote-https` executables are placed in `bin/`.
+The `git` and `git-remote-https` executables are placed in `bin/`. This single helper serves both `http://` and `https://` remotes (AmigaOS has no reliable links).
 
 ### Versions
 
-The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VERSION); its changes are listed in [CHANGES-AMIGA](CHANGES-AMIGA). The upstream Git version remains `DEF_VER` in `src/GIT-VERSION-GEN`. `git --version` prints for example `git version 2.56.GIT (Amiga-Git 1.2)`, and the AmigaDOS `Version` command reads `Amiga-Git 1.2 (<date>) Git 2.56.GIT <CPU>`. The date is the build date; `GIT_AMIGA_DATE=dd.mm.yyyy` sets another one.
+The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VERSION); its changes are listed in [CHANGES-AMIGA](CHANGES-AMIGA). The upstream Git version remains `DEF_VER` in `src/GIT-VERSION-GEN`. `git --version` prints for example `git version 2.56.GIT (Amiga-Git 1.3)`, and the AmigaDOS `Version` command reads `Amiga-Git 1.3 (<date>) Git 2.56.GIT <CPU>`. The date is the build date; `GIT_AMIGA_DATE=dd.mm.yyyy` sets another one.
 
 ### Using it on the Amiga
 
 - Requires `ixemul.library` 80 or later (built and tested with 80.2), `bsdsocket.library` and AmiSSL 5.27 or later (with `z.library`).
 - Run Git with a stack of at least 100000 bytes (`Stack 100000`).
 - Repositories must live on a filesystem with long file names (FFS `DOS\7`, PFS3, SFS or `RAM:`): Git object names exceed 31 characters.
-- Received packs are spooled in `T:`. Set `GIT_AMIGA_ASYNC_DIR` to use another directory (ixemul path, e.g. `/Work/git-temp`).
+- Clone and fetch stream received packs to `index-pack`. Other exchanges (push status, filters) use a small temporary file in `T:`; set `GIT_AMIGA_ASYNC_DIR` to use another directory (ixemul path, e.g. `/Work/git-temp`).
+- To save memory, each Git process reserves a 256 KiB stack, and pack windows, caches and buffers are reduced (64 to 256 KiB); raise them with `core.packedGitWindowSize`, `core.packedGitLimit` and `core.deltaBaseCacheLimit`.
 - Child processes talk over local TCP; without a TCP/IP stack, local commands fall back to pipes. `GIT_AMIGA_SSH_TCP_STREAMS=0` forces pipes.
 - `GIT_AMIGA_DEBUG=1` reports TCP stream errors and the SSH client being started.
+- `GIT_AMIGA_SSH_IDENTITY_FILE` and `GIT_AMIGA_SSH_KNOWN_HOSTS_FILE` pass a private key and a `known_hosts` file to the native SSH client (AmigaDOS paths).
 - Local repositories accept AmigaDOS paths (`RAM:repo`, `Work:git/project`) when the volume or assign exists; otherwise `host:path` remains an SSH address.
 - New repositories use `core.fileMode=false`, as AmigaDOS marks files executable by default. For a repository created with Amiga-Git 1.1 or earlier, run `git config core.fileMode false`.
+- AmigaOS has no POSIX shell, so commands that Git implements as shell scripts are not available: `submodule`, `mergetool`, `difftool`, `filter-branch`, `request-pull`, `instaweb` and the `octopus` and `resolve` merge strategies.
 
 Git is distributed under the GPLv2; see [COPYING](COPYING).

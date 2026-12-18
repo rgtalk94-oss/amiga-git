@@ -576,7 +576,7 @@ static inline bool strip_suffix(const char *str, const char *suffix,
 #ifdef GIT_AMIGA_SMALL_MEMORY
 
 /* Keep pack mappings small on AmigaOS; core.packedGitWindowSize can override. */
-#define DEFAULT_PACKED_GIT_WINDOW_SIZE (1 * 1024 * 1024)
+#define DEFAULT_PACKED_GIT_WINDOW_SIZE (64 * 1024)
 
 #elif defined(NO_MMAP)
 
@@ -600,7 +600,7 @@ static inline bool strip_suffix(const char *str, const char *suffix,
 #endif
 
 #ifdef GIT_AMIGA_SMALL_MEMORY
-#define DEFAULT_PACKED_GIT_LIMIT (8L * 1024L * 1024L)
+#define DEFAULT_PACKED_GIT_LIMIT (256L * 1024L)
 #else
 #define DEFAULT_PACKED_GIT_LIMIT \
 	((1024L * 1024L) * (size_t)(sizeof(void*) >= 8 ? (32 * 1024L * 1024L) : 256))
@@ -754,7 +754,11 @@ static inline uint64_t u64_add(uint64_t a, uint64_t b)
  * Default buffer size for buffered I/O in index-pack, unpack-objects,
  * and the hashfile layer in csum-file.
  */
+#ifdef GIT_AMIGA_SMALL_MEMORY
+#define DEFAULT_IO_BUFFER_SIZE (8 * 1024)
+#else
 #define DEFAULT_IO_BUFFER_SIZE (128 * 1024)
+#endif
 
 #ifdef HAVE_ALLOCA_H
 # include <alloca.h>

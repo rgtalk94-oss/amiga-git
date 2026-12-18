@@ -904,6 +904,81 @@ static int sideband_demux(int in UNUSED, int out, void *data)
 	return ret;
 }
 
+#if defined(NO_PTHREADS) && defined(__AMIGA__)
+#define AMIGA_INLINE_SIDEBAND
+/*
+ * Without threads, start_async() runs sideband_demux() to completion and
+ * spools its output to T: (often RAM:), so a fetch kept the whole pack
+ * there before index-pack saw it.  index-pack is already a separate
+ * process: demultiplex here instead and feed it through a pipe while the
+ * pack arrives.
+ */
+struct amiga_sideband {
+	int in;
+	int finished;
+	enum sideband_type result;
+	char *data;
+	int len;
+	struct strbuf scratch;
+	char buf[LARGE_PACKET_MAX + 1];
+};
+
+/* Makes band-1 data available; returns 0 once the stream has ended. */
+static int amiga_sideband_fill(struct amiga_sideband *sb)
+{
+	while (!sb->len && !sb->finished) {
+		enum sideband_type type;
+		int len;
+		int status = packet_read_with_status(sb->in, NULL, NULL,
+						     sb->buf, LARGE_PACKET_MAX,
+						     &len,
+						     PACKET_READ_GENTLE_ON_EOF);
+
+		if (!demultiplex_sideband("fetch-pack", status, sb->buf, len, 0,
+					  &sb->scratch, &type))
+			continue;
+		if (type == SIDEBAND_PRIMARY) {
+			sb->data = sb->buf + 1;
+			sb->len = len - 1;
+		} else {
+			if (sb->scratch.len > 0)
+				BUG("unhandled incomplete sideband: '%s'",
+				    sb->scratch.buf);
+			sb->result = type;
+			sb->finished = 1;
+		}
+	}
+	return sb->len > 0;
+}
+
+static int amiga_sideband_read(struct amiga_sideband *sb, void *dest,
+			       int size)
+{
+	char *out = dest;
+
+	while (size > 0 && amiga_sideband_fill(sb)) {
+		int n = sb->len < size ? sb->len : size;
+
+		memcpy(out, sb->data, n);
+		sb->data += n;
+		sb->len -= n;
+		out += n;
+		size -= n;
+	}
+	return size ? -1 : 0;
+}
+
+static int amiga_sideband_feed(struct amiga_sideband *sb, int out)
+{
+	while (amiga_sideband_fill(sb)) {
+		if (write_in_full(out, sb->data, sb->len) < 0)
+			return -1;
+		sb->len = 0;
+	}
+	return 0;
+}
+#endif
+
 static void create_promisor_file(const char *keep_name,
 				 struct ref **sought, int nr_sought)
 {
@@ -964,6 +1039,9 @@ static int get_pack(struct fetch_pack_args *args,
 		    struct oidset *gitmodules_oids)
 {
 	struct async demux;
+#ifdef AMIGA_INLINE_SIDEBAND
+	struct amiga_sideband *sideband = NULL;
+#endif
 	int do_keep = args->keep_pack;
 	const char *cmd_name;
 	struct pack_header header;
@@ -974,6 +1052,13 @@ static int get_pack(struct fetch_pack_args *args,
 
 	memset(&demux, 0, sizeof(demux));
 	if (use_sideband) {
+#ifdef AMIGA_INLINE_SIDEBAND
+		sideband = xcalloc(1, sizeof(*sideband));
+		sideband->in = xd[0];
+		strbuf_init(&sideband->scratch, 0);
+		/* start_command() creates the pipe to index-pack. */
+		demux.out = -1;
+#else
 		/* xd[] is talking with upload-pack; subprocess reads from
 		 * xd[0], spits out band#2 to stderr, and feeds us band#1
 		 * through demux->out.
@@ -984,12 +1069,20 @@ static int get_pack(struct fetch_pack_args *args,
 		demux.isolate_sigpipe = 1;
 		if (start_async(&demux))
 			die(_("fetch-pack: unable to fork off sideband demultiplexer"));
+#endif
 	}
 	else
 		demux.out = xd[0];
 
 	if (!args->keep_pack && unpack_limit && !index_pack_args) {
-
+#ifdef AMIGA_INLINE_SIDEBAND
+		if (sideband) {
+			if (amiga_sideband_read(sideband, &header, sizeof(header)) ||
+			    header.hdr_signature != htonl(PACK_SIGNATURE) ||
+			    !pack_version_ok(header.hdr_version))
+				die(_("protocol error: bad pack header"));
+		} else
+#endif
 		if (read_pack_header(demux.out, &header))
 			die(_("protocol error: bad pack header"));
 		pass_header = 1;
@@ -1073,6 +1166,13 @@ static int get_pack(struct fetch_pack_args *args,
 	cmd.git_cmd = 1;
 	if (start_command(&cmd))
 		die(_("fetch-pack: unable to fork off %s"), cmd_name);
+#ifdef AMIGA_INLINE_SIDEBAND
+	if (sideband) {
+		/* If index-pack dies, finish_command() below reports it. */
+		amiga_sideband_feed(sideband, cmd.in);
+		close(cmd.in);
+	}
+#endif
 	if (do_keep && (pack_lockfiles || fsck_objects)) {
 		int is_well_formed;
 		char *pack_lockfile = index_pack_lockfile(the_repository->objects->source,
@@ -1100,8 +1200,19 @@ static int get_pack(struct fetch_pack_args *args,
 			ret == 0;
 	else
 		die(_("%s failed"), cmd_name);
+#ifdef AMIGA_INLINE_SIDEBAND
+	if (sideband) {
+		int failed = sideband->result != SIDEBAND_FLUSH;
+
+		strbuf_release(&sideband->scratch);
+		free(sideband);
+		if (failed)
+			die(_("error in sideband demultiplexer"));
+	}
+#else
 	if (use_sideband && finish_async(&demux))
 		die(_("error in sideband demultiplexer"));
+#endif
 
 	sigchain_pop(SIGPIPE);
 
