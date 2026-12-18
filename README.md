@@ -36,6 +36,7 @@ L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIG
 - Les processus enfants communiquent par TCP local ; sans pile TCP/IP, les commandes locales reviennent aux pipes. `GIT_AMIGA_SSH_TCP_STREAMS=0` force les pipes.
 - `GIT_AMIGA_DEBUG=1` affiche les erreurs de flux TCP et le client SSH lancé.
 - `GIT_AMIGA_SSH_IDENTITY_FILE` et `GIT_AMIGA_SSH_KNOWN_HOSTS_FILE` transmettent au client SSH natif une clé privée et un fichier `known_hosts` (chemins AmigaDOS).
+- Au premier accès SSH via Git, le client affiche l'empreinte dans le Shell et demande confirmation avant d'ajouter l'hôte à `known_hosts`.
 - Les dépôts locaux acceptent les chemins AmigaDOS (`RAM:depot`, `Work:git/projet`) si le volume ou l’assign existe ; sinon, `hôte:chemin` reste une adresse SSH.
 - Les nouveaux dépôts utilisent `core.fileMode=false`, car AmigaDOS marque les fichiers exécutables par défaut. Pour un dépôt créé avec Amiga-Git 1.1 ou antérieur : `git config core.fileMode false`.
 - AmigaOS n’ayant pas de shell POSIX, les commandes que Git implémente en scripts shell ne sont pas disponibles : `submodule`, `mergetool`, `difftool`, `filter-branch`, `request-pull`, `instaweb` et les stratégies de fusion `octopus` et `resolve`.
@@ -78,6 +79,7 @@ The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VER
 - Child processes talk over local TCP; without a TCP/IP stack, local commands fall back to pipes. `GIT_AMIGA_SSH_TCP_STREAMS=0` forces pipes.
 - `GIT_AMIGA_DEBUG=1` reports TCP stream errors and the SSH client being started.
 - `GIT_AMIGA_SSH_IDENTITY_FILE` and `GIT_AMIGA_SSH_KNOWN_HOSTS_FILE` pass a private key and a `known_hosts` file to the native SSH client (AmigaDOS paths).
+- On the first Git SSH connection, the client displays the host fingerprint in the Shell and asks before adding it to `known_hosts`.
 - Local repositories accept AmigaDOS paths (`RAM:repo`, `Work:git/project`) when the volume or assign exists; otherwise `host:path` remains an SSH address.
 - New repositories use `core.fileMode=false`, as AmigaDOS marks files executable by default. For a repository created with Amiga-Git 1.1 or earlier, run `git config core.fileMode false`.
 - AmigaOS has no POSIX shell, so commands that Git implements as shell scripts are not available: `submodule`, `mergetool`, `difftool`, `filter-branch`, `request-pull`, `instaweb` and the `octopus` and `resolve` merge strategies.

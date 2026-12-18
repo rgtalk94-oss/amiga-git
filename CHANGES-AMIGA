@@ -6,6 +6,8 @@ Amiga-Git changelog
 - Smaller memory defaults: 64 KiB pack windows, 128 KiB caches and buffers.
 - Clone and fetch stream packs to index-pack instead of copying them to T:.
 - SSH and HTTPS clones were tested successfully with 10 MiB of free memory.
+- Git SSH prompts in the Shell to verify and save unknown host keys.
+- Git's first SSH connection displays the host fingerprint in the Shell.
 - One git-remote-https helper serves http and https; git-remote-http is gone.
 - The readme lists commands unavailable without a POSIX shell (submodule...).
 
