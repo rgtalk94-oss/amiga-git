@@ -33,6 +33,7 @@ L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIG
 - Les dépôts doivent être sur un système de fichiers à noms longs (FFS `DOS\7`, PFS3, SFS ou `RAM:`) : les noms d’objets Git dépassent 31 caractères.
 - Le clone et le fetch transmettent le pack reçu à `index-pack` au fil de l’eau. D’autres échanges (statut d’un push, filtres) utilisent un petit fichier temporaire dans `T:` ; `GIT_AMIGA_ASYNC_DIR` permet de choisir un autre répertoire (chemin ixemul, par ex. `/Work/git-temp`).
 - Pour économiser la mémoire, chaque processus Git réserve une pile de 256 Kio, et les fenêtres de packs, caches et tampons sont réduits (64 à 256 Kio) ; `core.packedGitWindowSize`, `core.packedGitLimit` et `core.deltaBaseCacheLimit` permettent de les augmenter.
+- Les blobs de plus de 1 Mio sont traités en flux (`core.bigFileThreshold`) : un fichier de 8 Mio se clone avec 9 Mio libres.
 - Les processus enfants communiquent par TCP local ; sans pile TCP/IP, les commandes locales reviennent aux pipes. `GIT_AMIGA_SSH_TCP_STREAMS=0` force les pipes.
 - `GIT_AMIGA_DEBUG=1` affiche les erreurs de flux TCP et le client SSH lancé.
 - `GIT_AMIGA_SSH_IDENTITY_FILE` et `GIT_AMIGA_SSH_KNOWN_HOSTS_FILE` transmettent au client SSH natif une clé privée et un fichier `known_hosts` (chemins AmigaDOS).
@@ -76,6 +77,7 @@ The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VER
 - Repositories must live on a filesystem with long file names (FFS `DOS\7`, PFS3, SFS or `RAM:`): Git object names exceed 31 characters.
 - Clone and fetch stream received packs to `index-pack`. Other exchanges (push status, filters) use a small temporary file in `T:`; set `GIT_AMIGA_ASYNC_DIR` to use another directory (ixemul path, e.g. `/Work/git-temp`).
 - To save memory, each Git process reserves a 256 KiB stack, and pack windows, caches and buffers are reduced (64 to 256 KiB); raise them with `core.packedGitWindowSize`, `core.packedGitLimit` and `core.deltaBaseCacheLimit`.
+- Blobs over 1 MiB are streamed (`core.bigFileThreshold`): an 8 MiB file clones with 9 MiB free.
 - Child processes talk over local TCP; without a TCP/IP stack, local commands fall back to pipes. `GIT_AMIGA_SSH_TCP_STREAMS=0` forces pipes.
 - `GIT_AMIGA_DEBUG=1` reports TCP stream errors and the SSH client being started.
 - `GIT_AMIGA_SSH_IDENTITY_FILE` and `GIT_AMIGA_SSH_KNOWN_HOSTS_FILE` pass a private key and a `known_hosts` file to the native SSH client (AmigaDOS paths).
