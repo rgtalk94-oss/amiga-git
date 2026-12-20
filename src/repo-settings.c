@@ -164,11 +164,18 @@ void repo_settings_clear(struct repository *r)
 	r->settings = empty;
 }
 
+#ifdef GIT_AMIGA_SMALL_MEMORY
+/* Stream blobs larger than 1 MiB instead of allocating them whole. */
+#define DEFAULT_BIG_FILE_THRESHOLD (1024 * 1024)
+#else
+#define DEFAULT_BIG_FILE_THRESHOLD (512 * 1024 * 1024)
+#endif
+
 unsigned long repo_settings_get_big_file_threshold(struct repository *repo)
 {
 	if (!repo->settings.big_file_threshold)
 		repo_cfg_ulong(repo, "core.bigfilethreshold",
-			       &repo->settings.big_file_threshold, 512 * 1024 * 1024);
+			       &repo->settings.big_file_threshold, DEFAULT_BIG_FILE_THRESHOLD);
 	return repo->settings.big_file_threshold;
 }
 

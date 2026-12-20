@@ -5,6 +5,9 @@ Amiga-Git changelog
 - Each Git process now reserves a 256 KiB stack instead of 1 MiB.
 - Smaller memory defaults: 64 KiB pack windows, 128 KiB caches and buffers.
 - Clone and fetch stream packs to index-pack instead of copying them to T:.
+- Blobs over 1 MiB are streamed, so an 8 MiB file clones with 9 MiB free.
+- ssh loads 49% less memory: copy and terminal buffers are now on demand.
+- sshd uses 138 KiB less per shell or exec session, 68 KiB less for SFTP.
 - Fixed auto-repack errors when loose-object fanout directories are absent.
 - SSH and HTTPS clones were tested successfully with 10 MiB of free memory.
 - Git SSH prompts in the Shell to verify and save unknown host keys.
