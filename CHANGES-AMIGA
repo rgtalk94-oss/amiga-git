@@ -8,9 +8,9 @@ Amiga-Git changelog
 - Blobs over 1 MiB are streamed, so an 8 MiB file clones with 9 MiB free.
 - ssh loads 49% less memory: copy and terminal buffers are now on demand.
 - sshd uses 138 KiB less per shell or exec session, 68 KiB less for SFTP.
+- SSH clones were tested with 8 MiB of free memory, HTTPS clones with 10 MiB.
 - sshd copies command input in blocks: 6 MiB of stdin is about 35% faster.
 - Fixed auto-repack errors when loose-object fanout directories are absent.
-- SSH and HTTPS clones were tested successfully with 10 MiB of free memory.
 - Git SSH prompts in the Shell to verify and save unknown host keys.
 - One git-remote-https helper serves http and https; git-remote-http is gone.
 - The readme lists commands unavailable without a POSIX shell (submodule...).
