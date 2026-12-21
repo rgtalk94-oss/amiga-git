@@ -270,7 +270,11 @@ static void show_ref(const char *path, const struct object_id *oid)
 		struct strbuf cap = STRBUF_INIT;
 
 		strbuf_addstr(&cap,
-			      "report-status report-status-v2 delete-refs side-band-64k quiet");
+			      "report-status report-status-v2 delete-refs quiet");
+#if !defined(__AMIGA__) || !defined(NO_PTHREADS)
+		/* AmigaOS cannot run the async worker that relays sideband data. */
+		strbuf_addstr(&cap, " side-band-64k");
+#endif
 		if (advertise_atomic_push)
 			strbuf_addstr(&cap, " atomic");
 		if (prefer_ofs_delta)
@@ -2362,8 +2366,8 @@ static int unpack_with_sideband(struct odb_transaction *transaction,
 	muxer.in = -1;
 	if (start_async(&muxer)) {
 		/*
-		 * AmigaOS has no async worker for sideband output. It must still
-		 * consume the pack; progress and errors go to the normal stderr.
+		 * Without an async worker, still consume the pack; progress and
+		 * errors go to the normal stderr.
 		 */
 		return odb_transaction_write_pack(transaction, 0, err_msg, &opts);
 	}
