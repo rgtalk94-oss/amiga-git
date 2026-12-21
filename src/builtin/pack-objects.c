@@ -266,7 +266,7 @@ static size_t max_delta_cache_size = DEFAULT_DELTA_CACHE_SIZE;
 static unsigned long cache_max_small_delta_size = 1000;
 
 #ifdef GIT_AMIGA_SMALL_MEMORY
-static unsigned long window_memory_limit = 256 * 1024;
+static unsigned long window_memory_limit = 128 * 1024;
 #else
 static unsigned long window_memory_limit = 0;
 #endif
