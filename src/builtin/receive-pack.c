@@ -2360,8 +2360,13 @@ static int unpack_with_sideband(struct odb_transaction *transaction,
 	memset(&muxer, 0, sizeof(muxer));
 	muxer.proc = copy_to_sideband;
 	muxer.in = -1;
-	if (start_async(&muxer))
-		return 0;
+	if (start_async(&muxer)) {
+		/*
+		 * AmigaOS has no async worker for sideband output. It must still
+		 * consume the pack; progress and errors go to the normal stderr.
+		 */
+		return odb_transaction_write_pack(transaction, 0, err_msg, &opts);
+	}
 
 	opts.err_fd = muxer.in;
 	ret = odb_transaction_write_pack(transaction, 0, err_msg, &opts);
