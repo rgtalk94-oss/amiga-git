@@ -2,7 +2,7 @@
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-SDK_IMAGE=${GIT_AMIGA_SDK_IMAGE:-smb2fs-amigaos-sdk:gcc16.2}
+SDK_IMAGE=${GIT_AMIGA_SDK_IMAGE:-amiga-git-sdk:gcc16.2}
 CPU=${GIT_AMIGA_CPU:-68060}
 JOBS=${GIT_AMIGA_JOBS:-2}
 
@@ -62,9 +62,8 @@ if ! command -v docker >/dev/null 2>&1; then
 	exit 1
 fi
 if ! docker image inspect "$SDK_IMAGE" >/dev/null 2>&1; then
-	printf 'AmigaOS GCC 16.2 SDK image not found: %s\n' "$SDK_IMAGE" >&2
-	printf '%s\n' 'Build the SDK image used by ncdu or set GIT_AMIGA_SDK_IMAGE to its tag.' >&2
-	exit 1
+	printf 'Building the AmigaOS SDK image %s from sdk/Dockerfile...\n' "$SDK_IMAGE"
+	docker build -t "$SDK_IMAGE" "$SCRIPT_DIR/sdk"
 fi
 
 COMPILER_VERSION=$(docker run --rm --entrypoint m68k-amigaos-gcc \
