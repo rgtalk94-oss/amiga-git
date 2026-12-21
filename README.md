@@ -8,7 +8,7 @@ Les transferts SSH nécessitent un client SSH Amiga installé séparément ; Git
 
 ### Compilation
 
-La compilation croisée nécessite Docker et l’image SDK AmigaOS GCC 16.2. À la racine du dépôt :
+La compilation croisée nécessite seulement Docker : au premier lancement, `compile.sh` construit l’image SDK AmigaOS GCC 16.2 depuis `sdk/Dockerfile`. À la racine du dépôt :
 
 ```sh
 ./compile.sh
@@ -52,7 +52,7 @@ SSH transfers require a separately installed Amiga SSH client; Git runs `C:ssh` 
 
 ### Build
 
-Cross-compiling requires Docker and the AmigaOS GCC 16.2 SDK image. From the repository root, run:
+Cross-compiling only requires Docker: on first run, `compile.sh` builds the AmigaOS GCC 16.2 SDK image from `sdk/Dockerfile`. From the repository root, run:
 
 ```sh
 ./compile.sh
