@@ -1248,6 +1248,10 @@ static int maintenance_task_geometric_repack(struct maintenance_run_opts *opts,
 		OPTIMIZE_FIELDS_FROM_GC_CONFIG(cfg, 0),
 	};
 
+	if (opts->auto_flag) {
+		odb_opts.flags |= ODB_OPTIMIZE_AUTO;
+	}
+
 	if (!opts->quiet)
 		odb_opts.flags |= ODB_OPTIMIZE_VERBOSE;
 

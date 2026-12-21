@@ -25,6 +25,30 @@
 #include "tree.h"
 #include "write-or-die.h"
 
+#ifdef __AMIGA__
+#include <exec/execbase.h>
+#include <proto/exec.h>
+
+extern struct ExecBase *SysBase;
+/*
+ * Automatic maintenance runs repack and pack-objects as nested processes.
+ * Below these limits, starting pack-objects fails; skip instead of erroring.
+ */
+#define AMIGA_AUTO_REPACK_MIN_FREE (12UL * 1024UL * 1024UL)
+#define AMIGA_AUTO_REPACK_MIN_LARGEST (4UL * 1024UL * 1024UL)
+
+static int amiga_can_start_automatic_repack(void)
+{
+	ULONG available, largest;
+
+	SysBase = *(struct ExecBase **)4;
+	available = AvailMem(MEMF_ANY);
+	largest = AvailMem(MEMF_ANY | MEMF_LARGEST);
+	return available >= AMIGA_AUTO_REPACK_MIN_FREE &&
+		largest >= AMIGA_AUTO_REPACK_MIN_LARGEST;
+}
+#endif
+
 struct odb_files_dir *odb_files_dir_new(struct object_database *odb,
 					const char *path, bool local)
 {
@@ -940,6 +964,15 @@ int odb_source_files_optimize(struct odb_source *source,
 
 	if (repo->repository_format_precious_objects)
 		return 0;
+
+#ifdef __AMIGA__
+	if ((opts->flags & ODB_OPTIMIZE_AUTO) &&
+	    !amiga_can_start_automatic_repack()) {
+		warning(_("automatic repack deferred: less than 12 MiB free; "
+			  "run 'git gc' when more memory is available"));
+		return 0;
+	}
+#endif
 
 	repack_cmd.git_cmd = 1;
 	repack_cmd.odb_to_close = repo->objects;
