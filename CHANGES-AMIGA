@@ -3,6 +3,7 @@ Amiga-Git changelog
 1.4 (21.12.2026, Git 2.56.GIT)
 - 128 KiB pack.windowMemory: repack tests 6% faster; output packs +0.4%.
 - Fixed SSH pushes to Amiga repositories by unpacking without async pipes.
+- sshd accepts Git from other systems: git clone amiga:Work:repo works.
 
 1.3 (18.12.2026, Git 2.56.GIT)
 - Reduced load-time memory: Git by 11.8%; HTTP/HTTPS helpers by 47.4%.
