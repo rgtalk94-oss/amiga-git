@@ -39,9 +39,10 @@ L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIG
 - Le serveur SSH lit les entrées exec binaires par blocs. Le test de 64 Mio
   est environ 9 % plus rapide.
 - Le client SSH ne marque plus de pause de 100 ms entre blocs stdin.
+- Le client SFTP valide chaque page de répertoire une fois, puis la parcourt
+  avec un curseur.
 - Les blobs de plus de 1 Mio sont traités en flux (`core.bigFileThreshold`) : un fichier de 8 Mio se clone avec 9 Mio libres.
 - Ces blobs sont aussi traités comme binaires : `git diff` n’affiche pas leurs changements.
-- Le client SSH natif ne marque plus une pause de 100 ms entre blocs stdin.
 - Les processus enfants communiquent par TCP local ; sans pile TCP/IP, les commandes locales reviennent aux pipes. `GIT_AMIGA_SSH_TCP_STREAMS=0` force les pipes.
 - `GIT_AMIGA_DEBUG=1` affiche les erreurs de flux TCP et le client SSH lancé.
 - `GIT_AMIGA_SSH_IDENTITY_FILE` et `GIT_AMIGA_SSH_KNOWN_HOSTS_FILE` transmettent au client SSH natif une clé privée et un fichier `known_hosts` (chemins AmigaDOS).
@@ -93,6 +94,8 @@ The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VER
 - Blobs over 1 MiB are streamed (`core.bigFileThreshold`): an 8 MiB file clones with 9 MiB free.
 - These blobs are also treated as binary: `git diff` shows no changes for them.
 - SSH stdin uploads no longer pause for 100 ms between blocks.
+- The SFTP client validates each directory page once, then iterates it with a
+  cursor.
 - Child processes talk over local TCP; without a TCP/IP stack, local commands fall back to pipes. `GIT_AMIGA_SSH_TCP_STREAMS=0` forces pipes.
 - `GIT_AMIGA_DEBUG=1` reports TCP stream errors and the SSH client being started.
 - `GIT_AMIGA_SSH_IDENTITY_FILE` and `GIT_AMIGA_SSH_KNOWN_HOSTS_FILE` pass a private key and a `known_hosts` file to the native SSH client (AmigaDOS paths).
