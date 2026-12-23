@@ -24,7 +24,7 @@ Les exécutables `git` et `git-remote-https` sont placés dans `bin/`. Ce helper
 
 ### Versions
 
-L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIGA-VERSION) ; ses changements sont listés dans [CHANGES-AMIGA](CHANGES-AMIGA). La version de Git d’origine reste celle de `DEF_VER` dans `src/GIT-VERSION-GEN`. `git --version` affiche par exemple `git version 2.56.GIT (Amiga-Git 1.5)`, et la commande AmigaDOS `Version` lit `Amiga-Git 1.5 (<date>) Git 2.56.GIT <CPU>`. La date est celle de la compilation ; `GIT_AMIGA_DATE=jj.mm.aaaa` en fixe une autre.
+L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIGA-VERSION) ; ses changements sont listés dans [CHANGES-AMIGA](CHANGES-AMIGA). La version de Git d’origine reste celle de `DEF_VER` dans `src/GIT-VERSION-GEN`. La version 1.5 est le « Christmas Pack ». `git --version` affiche par exemple `git version 2.56.GIT (Amiga-Git 1.5)`, et la commande AmigaDOS `Version` lit `Amiga-Git 1.5 (<date>) Git 2.56.GIT <CPU>`. La date est celle de la compilation ; `GIT_AMIGA_DATE=jj.mm.aaaa` en fixe une autre.
 
 ### Utilisation sur Amiga
 
@@ -77,7 +77,7 @@ The `git` and `git-remote-https` executables are placed in `bin/`. This single h
 
 ### Versions
 
-The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VERSION); its changes are listed in [CHANGES-AMIGA](CHANGES-AMIGA). The upstream Git version remains `DEF_VER` in `src/GIT-VERSION-GEN`. `git --version` prints for example `git version 2.56.GIT (Amiga-Git 1.5)`, and the AmigaDOS `Version` command reads `Amiga-Git 1.5 (<date>) Git 2.56.GIT <CPU>`. The date is the build date; `GIT_AMIGA_DATE=dd.mm.yyyy` sets another one.
+The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VERSION); its changes are listed in [CHANGES-AMIGA](CHANGES-AMIGA). The upstream Git version remains `DEF_VER` in `src/GIT-VERSION-GEN`. Version 1.5 is the Christmas Pack. `git --version` prints for example `git version 2.56.GIT (Amiga-Git 1.5)`, and the AmigaDOS `Version` command reads `Amiga-Git 1.5 (<date>) Git 2.56.GIT <CPU>`. The date is the build date; `GIT_AMIGA_DATE=dd.mm.yyyy` sets another one.
 
 ### Using it on the Amiga
 
