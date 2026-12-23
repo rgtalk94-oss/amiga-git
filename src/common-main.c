@@ -4,7 +4,7 @@
 #if defined(__AMIGA__)
 /*
  * ixemul's crt0 switches every Git process to a stack of this size; its
- * 16 KiB default overflows.  The deepest use measured on AmigaOS was 72 KiB
+ * 16 KiB default overflows. The deepest use measured on AmigaOS was 72 KiB
  * (clone, with a 64 KiB packet buffer on the stack), so 256 KiB leaves room
  * while saving 768 KiB per process compared to 1 MiB.
  */

@@ -4,6 +4,8 @@ Amiga-Git changelog - Christmas Pack
 - sshd reads binary exec input in blocks, improving 64 MiB transfers by 9%.
 - sshd sends raw exec output in peer-sized blocks without a 4 KiB copy.
 - SFTP directory pages are validated once and iterated without rescanning.
+- ssh allocates its 16 KiB terminal-input buffer only for PTY sessions.
+- scp saves 32 KiB by sharing exclusive SFTP and legacy receive buffers.
 
 1.4 (22.12.2026, Git 2.56.GIT)
 - 128 KiB pack.windowMemory speeds repacks 6%, with packs 0.4% larger.
