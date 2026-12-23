@@ -38,6 +38,8 @@ L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIG
 - Les pushes vers un dépôt Amiga décompactent le pack sans pipe asynchrone.
 - Le serveur SSH lit les entrées exec binaires par blocs. Le test de 64 Mio
   est environ 9 % plus rapide.
+- Le serveur SSH envoie les sorties exec brutes sans copie intermédiaire et
+  respecte la limite de paquet annoncée par le pair.
 - Le client SSH ne marque plus de pause de 100 ms entre blocs stdin.
 - Le client SFTP valide chaque page de répertoire une fois, puis la parcourt
   avec un curseur.
@@ -91,6 +93,8 @@ The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VER
 - Pushes to Amiga repositories unpack incoming packs without async pipes.
 - The SSH server reads binary exec input in blocks. A 64 MiB test was about
   9% faster.
+- The SSH server sends raw exec output without an intermediate copy and
+  respects the peer's packet limit.
 - Blobs over 1 MiB are streamed (`core.bigFileThreshold`): an 8 MiB file clones with 9 MiB free.
 - These blobs are also treated as binary: `git diff` shows no changes for them.
 - SSH stdin uploads no longer pause for 100 ms between blocks.
