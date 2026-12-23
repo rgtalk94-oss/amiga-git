@@ -2,6 +2,7 @@ Amiga-Git changelog - Christmas Pack
 
 1.5 (23.12.2026, Git 2.56.GIT)
 - sshd reads binary exec input in blocks, improving 64 MiB transfers by 9%.
+- sshd sends raw exec output in peer-sized blocks without a 4 KiB copy.
 - SFTP directory pages are validated once and iterated without rescanning.
 
 1.4 (22.12.2026, Git 2.56.GIT)
