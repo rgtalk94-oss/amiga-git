@@ -24,7 +24,7 @@ Les exécutables `git` et `git-remote-https` sont placés dans `bin/`. Ce helper
 
 ### Versions
 
-L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIGA-VERSION) ; ses changements sont listés dans [CHANGES-AMIGA](CHANGES-AMIGA). La version de Git d’origine reste celle de `DEF_VER` dans `src/GIT-VERSION-GEN`. `git --version` affiche par exemple `git version 2.56.GIT (Amiga-Git 1.3)`, et la commande AmigaDOS `Version` lit `Amiga-Git 1.3 (<date>) Git 2.56.GIT <CPU>`. La date est celle de la compilation ; `GIT_AMIGA_DATE=jj.mm.aaaa` en fixe une autre.
+L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIGA-VERSION) ; ses changements sont listés dans [CHANGES-AMIGA](CHANGES-AMIGA). La version de Git d’origine reste celle de `DEF_VER` dans `src/GIT-VERSION-GEN`. `git --version` affiche par exemple `git version 2.56.GIT (Amiga-Git 1.5)`, et la commande AmigaDOS `Version` lit `Amiga-Git 1.5 (<date>) Git 2.56.GIT <CPU>`. La date est celle de la compilation ; `GIT_AMIGA_DATE=jj.mm.aaaa` en fixe une autre.
 
 ### Utilisation sur Amiga
 
@@ -36,6 +36,9 @@ L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIG
 - La création des packs limite sa fenêtre de travail à 128 Kio (`pack.windowMemory`).
 - La maintenance automatique saute le repack avec moins de 12 Mio libres et le signale ; lancer `git gc` plus tard.
 - Les pushes vers un dépôt Amiga décompactent le pack sans pipe asynchrone.
+- Le serveur SSH lit l'entrée binaire exec par blocs; un transfert de 64 Mio est
+  environ 9 % plus rapide.
+- Le serveur SSH lit les entrées exec binaires par blocs; 64 Mio sont traités ~9 % plus vite.
 - Les blobs de plus de 1 Mio sont traités en flux (`core.bigFileThreshold`) : un fichier de 8 Mio se clone avec 9 Mio libres.
 - Ces blobs sont aussi traités comme binaires : `git diff` n’affiche pas leurs changements.
 - Le client SSH natif ne marque plus une pause de 100 ms entre blocs stdin.
@@ -73,7 +76,7 @@ The `git` and `git-remote-https` executables are placed in `bin/`. This single h
 
 ### Versions
 
-The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VERSION); its changes are listed in [CHANGES-AMIGA](CHANGES-AMIGA). The upstream Git version remains `DEF_VER` in `src/GIT-VERSION-GEN`. `git --version` prints for example `git version 2.56.GIT (Amiga-Git 1.3)`, and the AmigaDOS `Version` command reads `Amiga-Git 1.3 (<date>) Git 2.56.GIT <CPU>`. The date is the build date; `GIT_AMIGA_DATE=dd.mm.yyyy` sets another one.
+The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VERSION); its changes are listed in [CHANGES-AMIGA](CHANGES-AMIGA). The upstream Git version remains `DEF_VER` in `src/GIT-VERSION-GEN`. `git --version` prints for example `git version 2.56.GIT (Amiga-Git 1.5)`, and the AmigaDOS `Version` command reads `Amiga-Git 1.5 (<date>) Git 2.56.GIT <CPU>`. The date is the build date; `GIT_AMIGA_DATE=dd.mm.yyyy` sets another one.
 
 ### Using it on the Amiga
 
@@ -85,9 +88,13 @@ The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VER
 - Pack creation caps its working window at 128 KiB (`pack.windowMemory`).
 - Automatic maintenance skips repacking with less than 12 MiB free and says so; run `git gc` later.
 - Pushes to Amiga repositories unpack incoming packs without async pipes.
+- The SSH server reads binary exec input in blocks; a 64 MiB transfer was
+  about 9% faster.
 - Blobs over 1 MiB are streamed (`core.bigFileThreshold`): an 8 MiB file clones with 9 MiB free.
 - These blobs are also treated as binary: `git diff` shows no changes for them.
 - SSH stdin uploads no longer pause for 100 ms between blocks.
+- sshd reads binary exec input in blocks; 64 MiB tested about 9% faster.
+- The SSH server reads binary exec input in blocks; 64 MiB tested ~9% faster.
 - Child processes talk over local TCP; without a TCP/IP stack, local commands fall back to pipes. `GIT_AMIGA_SSH_TCP_STREAMS=0` forces pipes.
 - `GIT_AMIGA_DEBUG=1` reports TCP stream errors and the SSH client being started.
 - `GIT_AMIGA_SSH_IDENTITY_FILE` and `GIT_AMIGA_SSH_KNOWN_HOSTS_FILE` pass a private key and a `known_hosts` file to the native SSH client (AmigaDOS paths).

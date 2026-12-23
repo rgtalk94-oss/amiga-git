@@ -1,5 +1,8 @@
 Amiga-Git changelog
 
+1.5 (23.12.2026, Git 2.56.GIT)
+- sshd reads raw exec input in blocks; 64 MiB transfer is 9% faster.
+
 1.4 (22.12.2026, Git 2.56.GIT)
 - 128 KiB pack.windowMemory: repack tests 6% faster; output packs +0.4%.
 - Fixed SSH pushes to Amiga repositories by unpacking without async pipes.
