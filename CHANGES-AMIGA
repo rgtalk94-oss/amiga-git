@@ -1,7 +1,7 @@
 Amiga-Git changelog - Christmas Pack
 
-1.5 (23.12.2026, Git 2.56.GIT)
-- Fixed missing loose-object shard detection and cache retries after I/O errors.
+1.5 (24.12.2026, Git 2.56.GIT)
+- Handle missing object shards and retry caches after I/O errors.
 - Report loose-object counting failures during automatic maintenance.
 - Read loose-object headers without mapping the whole file.
 - Limit new delta pairs using pack.windowMemory.
