@@ -34,6 +34,9 @@ L’adaptation a sa propre version, **Amiga-Git**, lue dans [AMIGA-VERSION](AMIG
 - Le clone et le fetch transmettent le pack reçu à `index-pack` au fil de l’eau. D’autres échanges (statut d’un push, filtres) utilisent un petit fichier temporaire dans `T:` ; `GIT_AMIGA_ASYNC_DIR` permet de choisir un autre répertoire (chemin ixemul, par ex. `/Work/git-temp`).
 - Pour économiser la mémoire, chaque processus Git réserve une pile de 256 Kio, et les fenêtres de packs, caches et tampons sont réduits (64 à 256 Kio) ; `core.packedGitWindowSize`, `core.packedGitLimit` et `core.deltaBaseCacheLimit` permettent de les augmenter.
 - La création des packs limite sa fenêtre de travail à 128 Kio (`pack.windowMemory`).
+- Pour les nouveaux deltas, la somme des tailles de la base et de l'objet ne dépasse pas `pack.windowMemory` ; cela peut agrandir les packs.
+- Les grands deltas packés sont reconstruits sous `tmp/` dans le git-dir (`.git/tmp/` pour un dépôt classique). `TMPDIR` peut choisir un autre volume ; utilisez-le pour un dépôt sur `RAM:`.
+- Les erreurs de lecture des objets loose sont signalées par `gc --auto` au lieu d'être ignorées.
 - La maintenance automatique saute le repack avec moins de 12 Mio libres et le signale ; lancer `git gc` plus tard.
 - Les pushes vers un dépôt Amiga décompactent le pack sans pipe asynchrone.
 - Le serveur SSH lit les entrées exec binaires par blocs. Le test de 64 Mio
@@ -91,6 +94,9 @@ The port has its own version, **Amiga-Git**, read from [AMIGA-VERSION](AMIGA-VER
 - Clone and fetch stream received packs to `index-pack`. Other exchanges (push status, filters) use a small temporary file in `T:`; set `GIT_AMIGA_ASYNC_DIR` to use another directory (ixemul path, e.g. `/Work/git-temp`).
 - To save memory, each Git process reserves a 256 KiB stack, and pack windows, caches and buffers are reduced (64 to 256 KiB); raise them with `core.packedGitWindowSize`, `core.packedGitLimit` and `core.deltaBaseCacheLimit`.
 - Pack creation caps its working window at 128 KiB (`pack.windowMemory`).
+- New delta pairs are limited by the combined size of their base and target; this can make packs larger.
+- Large packed deltas are reconstructed under `tmp/` in the git directory (`.git/tmp/` in a normal repository). Set `TMPDIR` to choose another volume, especially when the repository is on `RAM:`.
+- Loose-object read errors are reported by `gc --auto` instead of being ignored.
 - Automatic maintenance skips repacking with less than 12 MiB free and says so; run `git gc` later.
 - Pushes to Amiga repositories unpack incoming packs without async pipes.
 - The SSH server reads binary exec input in blocks. A 64 MiB test was about

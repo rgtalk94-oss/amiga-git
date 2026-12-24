@@ -157,10 +157,10 @@ int odb_optimize(struct object_database *odb,
 
 /*
  * Check whether optimization of the object database is required given the
- * provided options. Returns true if optimization should be performed, false
- * otherwise.
+ * provided options. Returns 1 if optimization should be performed, 0
+ * otherwise, or -1 on error.
  */
-bool odb_optimize_required(struct object_database *odb,
+int odb_optimize_required(struct object_database *odb,
 			   const struct odb_optimize_options *opts);
 
 /*

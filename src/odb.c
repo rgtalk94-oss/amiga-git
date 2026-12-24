@@ -748,7 +748,7 @@ int odb_optimize(struct object_database *odb,
 	return odb_source_optimize(odb->source, opts);
 }
 
-bool odb_optimize_required(struct object_database *odb,
+int odb_optimize_required(struct object_database *odb,
 			   const struct odb_optimize_options *opts)
 {
 	return odb_source_optimize_required(odb->source, opts);

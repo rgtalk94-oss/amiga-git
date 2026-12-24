@@ -658,7 +658,7 @@ static int too_many_loose_objects(struct odb_source_files *files, int limit)
 
 	if (odb_source_count_objects(&files->dirs->loose->base, ODB_COUNT_OBJECTS_APPROXIMATE,
 				     &loose_count) < 0)
-		return 0;
+		return -1;
 
 	/*
 	 * This is weird, but stems from legacy behaviour: the GC auto
@@ -864,7 +864,7 @@ static void add_repack_incremental_option(struct strvec *args)
 	strvec_push(args, "--no-write-bitmap-index");
 }
 
-bool odb_source_files_optimize_required(struct odb_source *source,
+int odb_source_files_optimize_required(struct odb_source *source,
 					const struct odb_optimize_options *opts)
 {
 	struct odb_source_files *files = odb_source_files_downcast(source);
@@ -884,11 +884,9 @@ bool odb_source_files_optimize_required(struct odb_source *source,
 		 */
 		if (gc_auto_threshold <= 0)
 			return false;
-		if (!too_many_packs(files, gc_auto_pack_limit) &&
-		    !too_many_loose_objects(files, gc_auto_threshold))
-			return false;
-
-		return true;
+		if (too_many_packs(files, gc_auto_pack_limit))
+			return true;
+		return too_many_loose_objects(files, gc_auto_threshold);
 	}
 	case ODB_OPTIMIZE_GEOMETRIC: {
 		struct pack_geometry geometry = {
@@ -900,7 +898,7 @@ bool odb_source_files_optimize_required(struct odb_source *source,
 		struct existing_packs existing_packs = EXISTING_PACKS_INIT;
 		struct string_list kept_packs = STRING_LIST_INIT_DUP;
 		int auto_value = 6700;
-		bool ret;
+		int ret;
 
 		repo_config_get_int(repo, "maintenance.geometric-repack.auto",
 				    &auto_value);
@@ -930,12 +928,7 @@ bool odb_source_files_optimize_required(struct odb_source *source,
 		 * Otherwise, we estimate the number of loose objects to determine
 		 * whether we want to create a new packfile or not.
 		 */
-		if (too_many_loose_objects(files, auto_value)) {
-			ret = true;
-			goto out;
-		}
-
-		ret = false;
+		ret = too_many_loose_objects(files, auto_value);
 
 	out:
 		existing_packs_release(&existing_packs);
@@ -1106,9 +1099,16 @@ int odb_source_files_optimize(struct odb_source *source,
 		}
 	}
 
-	if (opts->flags & ODB_OPTIMIZE_AUTO && too_many_loose_objects(files, gc_auto_threshold))
-		warning(_("There are too many unreachable loose objects; "
-			"run 'git prune' to remove them."));
+	if (opts->flags & ODB_OPTIMIZE_AUTO) {
+		int too_many = too_many_loose_objects(files, gc_auto_threshold);
+		if (too_many < 0) {
+			ret = -1;
+			goto out;
+		}
+		if (too_many)
+			warning(_("There are too many unreachable loose objects; "
+				"run 'git prune' to remove them."));
+	}
 
 	ret = 0;
 

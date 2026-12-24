@@ -356,6 +356,41 @@ static void index_commit_for_bitmap(struct commit *commit)
 	indexed_commits[indexed_commits_nr++] = commit;
 }
 
+#ifdef GIT_AMIGA_SMALL_MEMORY
+static void *read_delta_candidate(const struct object_id *oid,
+				  enum object_type *type, size_t *size)
+{
+	struct odb_stream *stream = odb_stream_from_object(the_repository->objects,
+							    oid, NULL);
+	char *buf;
+	size_t offset = 0;
+
+	if (!stream)
+		return NULL;
+	*size = stream->size;
+	*type = stream->type;
+	buf = xmallocz(*size);
+	while (offset < *size) {
+		ssize_t n = odb_stream_read(stream, buf + offset, *size - offset);
+
+		if (n <= 0) {
+			odb_stream_close(stream);
+			free(buf);
+			return NULL;
+		}
+		offset += n;
+	}
+	if (odb_stream_close(stream)) {
+		free(buf);
+		return NULL;
+	}
+	return buf;
+}
+#else
+#define read_delta_candidate(oid, type, size) \
+	odb_read_object(the_repository->objects, (oid), (type), (size))
+#endif
+
 static void *get_delta(struct object_entry *entry)
 {
 	unsigned long size, base_size;
@@ -364,14 +399,12 @@ static void *get_delta(struct object_entry *entry)
 	enum object_type type;
 	size_t size_st = 0, base_size_st = 0;
 
-	buf = odb_read_object(the_repository->objects, &entry->idx.oid,
-			      &type, &size_st);
+	buf = read_delta_candidate(&entry->idx.oid, &type, &size_st);
 	size = cast_size_t_to_ulong(size_st);
 	if (!buf)
 		die(_("unable to read %s"), oid_to_hex(&entry->idx.oid));
-	base_buf = odb_read_object(the_repository->objects,
-				   &DELTA(entry)->idx.oid, &type,
-				   &base_size_st);
+	base_buf = read_delta_candidate(&DELTA(entry)->idx.oid, &type,
+					&base_size_st);
 	base_size = cast_size_t_to_ulong(base_size_st);
 	if (!base_buf)
 		die("unable to read %s",
@@ -528,11 +561,21 @@ static unsigned long write_no_reuse_object(struct hashfile *f, struct object_ent
 	void *buf;
 	struct odb_stream *st = NULL;
 	const unsigned hashsz = the_hash_algo->rawsz;
+	size_t stream_threshold = repo_settings_get_big_file_threshold(the_repository);
+
+#ifdef GIT_AMIGA_SMALL_MEMORY
+	if (the_repository->settings.delta_base_cache_limit < stream_threshold)
+		stream_threshold = the_repository->settings.delta_base_cache_limit;
+#endif
 
 	if (!usable_delta) {
 		if (oe_type(entry) == OBJ_BLOB &&
-		    oe_size_greater_than(&to_pack, entry,
-					 repo_settings_get_big_file_threshold(the_repository)) &&
+		    (oe_size_greater_than(&to_pack, entry, stream_threshold)
+#ifdef GIT_AMIGA_SMALL_MEMORY
+		     || entry->in_pack_type == OBJ_OFS_DELTA
+		     || entry->in_pack_type == OBJ_REF_DELTA
+#endif
+		    ) &&
 		    (st = odb_stream_from_object(the_repository->objects, &entry->idx.oid,
 						 NULL)) != NULL) {
 			buf = NULL;
@@ -2851,6 +2894,16 @@ static int try_delta(struct unpacked *trg, struct unpacked *src,
 	if (max_size == 0)
 		return 0;
 	src_size = SIZE(src_entry);
+#ifdef GIT_AMIGA_SMALL_MEMORY
+	/*
+	 * Window eviction happens after try_delta(), so it cannot bound
+	 * these two objects while a new delta is being considered.
+	 */
+	if (window_memory_limit &&
+	    (trg_size > window_memory_limit ||
+	     src_size > window_memory_limit - trg_size))
+		return 0;
+#endif
 	sizediff = src_size < trg_size ? trg_size - src_size : 0;
 	if (sizediff >= max_size)
 		return 0;
@@ -2864,9 +2917,8 @@ static int try_delta(struct unpacked *trg, struct unpacked *src,
 	if (!trg->data) {
 		size_t sz_st = 0;
 		packing_data_lock(&to_pack);
-		trg->data = odb_read_object(the_repository->objects,
-					    &trg_entry->idx.oid, &type,
-					    &sz_st);
+		trg->data = read_delta_candidate(&trg_entry->idx.oid, &type,
+						 &sz_st);
 		sz = cast_size_t_to_ulong(sz_st);
 		packing_data_unlock(&to_pack);
 		if (!trg->data)
@@ -2881,9 +2933,8 @@ static int try_delta(struct unpacked *trg, struct unpacked *src,
 	if (!src->data) {
 		size_t sz_st = 0;
 		packing_data_lock(&to_pack);
-		src->data = odb_read_object(the_repository->objects,
-					    &src_entry->idx.oid, &type,
-					    &sz_st);
+		src->data = read_delta_candidate(&src_entry->idx.oid, &type,
+						 &sz_st);
 		sz = cast_size_t_to_ulong(sz_st);
 		packing_data_unlock(&to_pack);
 		if (!src->data) {

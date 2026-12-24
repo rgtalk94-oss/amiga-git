@@ -25,6 +25,13 @@
 #include "pack-revindex.h"
 #include "promisor-remote.h"
 #include "pack-mtimes.h"
+#ifdef GIT_AMIGA_SMALL_MEMORY
+#include "path.h"
+#include "tempfile.h"
+
+static int spill_packed_delta(struct odb_stream **out, struct packed_git *pack,
+			      off_t offset);
+#endif
 
 char *odb_pack_name(struct repository *r, struct strbuf *buf,
 		    const unsigned char *hash, const char *ext)
@@ -1079,6 +1086,13 @@ static enum object_type packed_to_object_type(struct repository *r,
 	while (type == OBJ_OFS_DELTA || type == OBJ_REF_DELTA) {
 		off_t base_offset;
 		size_t size;
+
+		if ((uintmax_t)poi_stack_nr >= p->num_objects ||
+		    poi_stack_nr >= INT_MAX / 3 - 16) {
+			error("invalid packed delta cycle or chain length");
+			type = OBJ_BAD;
+			goto out;
+		}
 		/* Push the object we're going to leave behind */
 		if (poi_stack_nr >= poi_stack_alloc && poi_stack == small_poi_stack) {
 			poi_stack_alloc = alloc_nr(poi_stack_nr);
@@ -1529,6 +1543,49 @@ void *unpack_entry(struct repository *r, struct packed_git *p, off_t obj_offset,
 
 	write_pack_access_log(p, obj_offset);
 
+#ifdef GIT_AMIGA_SMALL_MEMORY
+	{
+		struct odb_stream *stream = NULL;
+		off_t header_pos = obj_offset;
+		int spill = 1;
+
+		type = unpack_object_header(p, &w_curs, &header_pos, &size);
+		unuse_pack(&w_curs);
+		if (type == OBJ_OFS_DELTA || type == OBJ_REF_DELTA)
+			spill = spill_packed_delta(&stream, p, obj_offset);
+
+		if (spill < 0)
+			return NULL;
+		if (!spill) {
+			size_t used = 0;
+
+			data = xmallocz(stream->size);
+			while (used < stream->size) {
+				ssize_t n = odb_stream_read(stream, (char *)data + used,
+							    stream->size - used);
+				if (n <= 0) {
+					error("cannot read reconstructed packed object");
+					free(data);
+					data = NULL;
+					break;
+				}
+				used += n;
+			}
+			if (data) {
+				if (final_type)
+					*final_type = stream->type;
+				if (final_size)
+					*final_size = stream->size;
+			}
+			if (odb_stream_close(stream)) {
+				free(data);
+				data = NULL;
+			}
+			return data;
+		}
+	}
+#endif
+
 	/* PHASE 1: drill down to the innermost base object */
 	for (;;) {
 		off_t base_offset;
@@ -1573,6 +1630,11 @@ void *unpack_entry(struct repository *r, struct packed_git *p, off_t obj_offset,
 		if (type != OBJ_OFS_DELTA && type != OBJ_REF_DELTA)
 			break;
 
+		if ((uintmax_t)delta_stack_nr >= p->num_objects ||
+		    delta_stack_nr >= INT_MAX / 3 - 16) {
+			error("invalid packed delta cycle or chain length");
+			goto out;
+		}
 		base_offset = get_delta_base(p, &w_curs, &curpos, type, obj_offset);
 		if (!base_offset) {
 			error("failed to validate delta base reference "
@@ -2188,6 +2250,361 @@ static int close_istream_pack_non_delta(struct odb_stream *_st)
 	return 0;
 }
 
+#ifdef GIT_AMIGA_SMALL_MEMORY
+struct spill_delta {
+	off_t pos;
+	size_t size;
+};
+
+struct spill_input {
+	struct odb_packed_read_stream stream;
+	size_t remaining, pos, len;
+	unsigned char buf[4096];
+};
+
+struct spill_stream {
+	struct odb_stream base;
+	struct tempfile *file;
+	size_t remaining;
+};
+
+static void spill_input_init(struct spill_input *in, struct packed_git *pack,
+			     off_t pos, size_t size)
+{
+	memset(in, 0, sizeof(*in));
+	in->stream.pack = pack;
+	in->stream.pos = pos;
+	in->remaining = size;
+}
+
+static int spill_byte(struct spill_input *in)
+{
+	if (in->pos == in->len) {
+		size_t count = in->remaining;
+		ssize_t n;
+
+		if (!count)
+			return -1;
+		if (count > sizeof(in->buf))
+			count = sizeof(in->buf);
+		n = read_istream_pack_non_delta(&in->stream.base,
+					       (char *)in->buf, count);
+		if (n <= 0)
+			return -1;
+		in->remaining -= n;
+		in->pos = 0;
+		in->len = n;
+	}
+	return in->buf[in->pos++];
+}
+
+static int spill_size(struct spill_input *in, size_t *result)
+{
+	size_t value = 0;
+	unsigned int shift = 0;
+	int c;
+
+	do {
+		c = spill_byte(in);
+		if (c < 0 || shift >= sizeof(value) * CHAR_BIT ||
+		    (size_t)(c & 127) > (SIZE_MAX >> shift))
+			return -1;
+		value |= (size_t)(c & 127) << shift;
+		shift += 7;
+	} while (c & 128);
+	*result = value;
+	return 0;
+}
+
+static int spill_finish(struct spill_input *in)
+{
+	char extra;
+	int ret = -1;
+
+	if (!in->remaining && in->pos == in->len &&
+	    read_istream_pack_non_delta(&in->stream.base, &extra, 1) == 0)
+		ret = 0;
+	close_istream_pack_non_delta(&in->stream.base);
+	in->stream.z_state = ODB_PACKED_READ_STREAM_DONE;
+	return ret;
+}
+
+static struct tempfile *spill_create(struct repository *repo)
+{
+	struct tempfile *file;
+	const char *tmpdir = getenv("TMPDIR");
+
+	if (tmpdir && *tmpdir) {
+		file = mks_tempfile_t("git-delta-XXXXXX");
+		if (!file)
+			error_errno("cannot create packed delta temporary file in TMPDIR");
+		return file;
+	}
+
+	{
+		char *path = repo_git_path(repo, "tmp/git-delta-XXXXXX");
+
+		if (safe_create_leading_directories(repo, path)) {
+			error_errno("cannot create packed delta temporary directory '%s'",
+				    path);
+			free(path);
+			return NULL;
+		}
+		file = mks_tempfile(path);
+		if (!file)
+			error_errno("cannot create packed delta temporary file '%s'",
+				    path);
+		free(path);
+	}
+	return file;
+}
+
+static int spill_base(struct spill_input *in, int fd)
+{
+	char buf[4096];
+	size_t remaining = in->remaining;
+
+	while (remaining) {
+		size_t count = remaining < sizeof(buf) ? remaining : sizeof(buf);
+		ssize_t n = read_istream_pack_non_delta(&in->stream.base, buf, count);
+
+		if (n <= 0)
+			return -1;
+		if (write_in_full(fd, buf, n) != n)
+			return error_errno("cannot write packed delta base");
+		remaining -= n;
+	}
+	in->remaining = 0;
+	return spill_finish(in);
+}
+
+static int spill_apply(struct spill_input *in, int base_fd, size_t base_size,
+		       int out_fd, size_t *result_size)
+{
+	size_t source_size, remaining;
+	char buf[4096];
+
+	if (spill_size(in, &source_size) || source_size != base_size ||
+	    spill_size(in, result_size))
+		goto corrupt;
+	remaining = *result_size;
+	while (in->remaining || in->pos < in->len) {
+		int cmd = spill_byte(in);
+
+		if (cmd < 0)
+			goto corrupt;
+		if (cmd & 0x80) {
+			size_t offset = 0, count = 0, left;
+			off_t seek;
+			int i, c;
+
+			for (i = 0; i < 7; i++) {
+				if (!(cmd & (1 << i)))
+					continue;
+				c = spill_byte(in);
+				if (c < 0)
+					goto corrupt;
+				if (i < 4)
+					offset |= (size_t)c << (8 * i);
+				else
+					count |= (size_t)c << (8 * (i - 4));
+			}
+			if (!count)
+				count = 0x10000;
+			if (offset > base_size || count > base_size - offset ||
+			    count > remaining)
+				goto corrupt;
+			seek = (off_t)offset;
+			if (seek < 0 || (uintmax_t)seek != (uintmax_t)offset)
+				return error("packed delta base offset is too large");
+			if (lseek(base_fd, seek, SEEK_SET) == (off_t)-1)
+				return error_errno("cannot seek packed delta base");
+			left = count;
+			while (left) {
+				size_t n = left < sizeof(buf) ? left : sizeof(buf);
+
+				if (read_in_full(base_fd, buf, n) != n)
+					return error("cannot read packed delta base");
+				if (write_in_full(out_fd, buf, n) != n)
+					return error_errno("cannot write packed delta result");
+				left -= n;
+			}
+			remaining -= count;
+		} else {
+			int i;
+
+			if (!cmd || (size_t)cmd > remaining)
+				goto corrupt;
+			for (i = 0; i < cmd; i++) {
+				int c = spill_byte(in);
+				if (c < 0)
+					goto corrupt;
+				buf[i] = c;
+			}
+			if (write_in_full(out_fd, buf, cmd) != cmd)
+				return error_errno("cannot write packed delta result");
+			remaining -= cmd;
+		}
+	}
+	if (remaining || spill_finish(in))
+		return error("invalid packed delta length");
+	return 0;
+
+corrupt:
+	return error("invalid packed delta");
+}
+
+static ssize_t spill_stream_read(struct odb_stream *stream, char *buf, size_t len)
+{
+	struct spill_stream *st = container_of(stream, struct spill_stream, base);
+	ssize_t n;
+
+	if (len > st->remaining)
+		len = st->remaining;
+	if (!len)
+		return 0;
+	n = read_in_full(get_tempfile_fd(st->file), buf, len);
+	if (n < 0 || (size_t)n != len)
+		return error("cannot read reconstructed packed object");
+	st->remaining -= n;
+	return n;
+}
+
+static int spill_stream_close(struct odb_stream *stream)
+{
+	struct spill_stream *st = container_of(stream, struct spill_stream, base);
+	return delete_tempfile(&st->file);
+}
+
+static int spill_packed_delta(struct odb_stream **out, struct packed_git *pack,
+			      off_t offset)
+{
+	struct spill_delta *deltas = NULL;
+	size_t nr = 0, alloc = 0, size = 0;
+	struct pack_window *window = NULL;
+	struct tempfile *base = NULL, *next = NULL;
+	struct spill_input *in;
+	struct spill_stream *stream;
+	enum object_type type;
+	off_t pos = offset;
+	int ret = -1, need_spill = 0;
+
+	prepare_repo_settings(pack->repo);
+	CALLOC_ARRAY(in, 1);
+	for (;;) {
+		off_t object_offset = pos, base_offset;
+
+		if (do_check_packed_object_crc && pack->index_version > 1) {
+			uint32_t pack_pos, index_pos;
+			off_t len;
+
+			if (offset_to_pack_pos(pack, object_offset, &pack_pos) < 0) {
+				error("cannot find packed delta at offset %"PRIuMAX,
+				      (uintmax_t)object_offset);
+				goto done;
+			}
+			len = pack_pos_to_offset(pack, pack_pos + 1) - object_offset;
+			index_pos = pack_pos_to_index(pack, pack_pos);
+			if (check_pack_crc(pack, &window, object_offset, len, index_pos)) {
+				error("bad packed object CRC at offset %"PRIuMAX,
+				      (uintmax_t)object_offset);
+				goto done;
+			}
+		}
+		type = unpack_object_header(pack, &window, &pos, &size);
+		if (type != OBJ_OFS_DELTA && type != OBJ_REF_DELTA)
+			break;
+		base_offset = get_delta_base(pack, &window, &pos, type, object_offset);
+		if (!base_offset || nr >= pack->num_objects) {
+			error("invalid packed delta chain");
+			goto done;
+		}
+		ALLOC_GROW(deltas, nr + 1, alloc);
+		deltas[nr].pos = pos;
+		deltas[nr++].size = size;
+		if (size > pack->repo->settings.delta_base_cache_limit)
+			need_spill = 1;
+		{
+			size_t source_size, result_size;
+
+			spill_input_init(in, pack, pos, size);
+			if (spill_size(in, &source_size) ||
+			    spill_size(in, &result_size)) {
+				close_istream_pack_non_delta(&in->stream.base);
+				error("invalid packed delta header");
+				goto done;
+			}
+			close_istream_pack_non_delta(&in->stream.base);
+			if (source_size > pack->repo->settings.delta_base_cache_limit ||
+			    result_size > pack->repo->settings.delta_base_cache_limit)
+				need_spill = 1;
+		}
+		pos = base_offset;
+	}
+	unuse_pack(&window);
+	if (type != OBJ_COMMIT && type != OBJ_TREE &&
+	    type != OBJ_BLOB && type != OBJ_TAG) {
+		error("invalid packed delta base type");
+		goto done;
+	}
+	if (size > pack->repo->settings.delta_base_cache_limit)
+		need_spill = 1;
+	if (!need_spill) {
+		ret = 1;
+		goto done;
+	}
+	base = spill_create(pack->repo);
+	if (!base)
+		goto done;
+	spill_input_init(in, pack, pos, size);
+	if (spill_base(in, get_tempfile_fd(base))) {
+		close_istream_pack_non_delta(&in->stream.base);
+		error("cannot reconstruct packed delta base");
+		goto done;
+	}
+	while (nr) {
+		struct spill_delta *delta = &deltas[--nr];
+
+		next = spill_create(pack->repo);
+		if (!next)
+			goto done;
+		spill_input_init(in, pack, delta->pos, delta->size);
+		if (spill_apply(in, get_tempfile_fd(base), size,
+				get_tempfile_fd(next), &size)) {
+			close_istream_pack_non_delta(&in->stream.base);
+			goto done;
+		}
+		if (delete_tempfile(&base))
+			goto done;
+		base = next;
+		next = NULL;
+	}
+	if (lseek(get_tempfile_fd(base), 0, SEEK_SET) == (off_t)-1) {
+		error_errno("cannot seek reconstructed packed object");
+		goto done;
+	}
+	CALLOC_ARRAY(stream, 1);
+	stream->base.read = spill_stream_read;
+	stream->base.close = spill_stream_close;
+	stream->base.type = type;
+	stream->base.size = size;
+	stream->remaining = size;
+	stream->file = base;
+	base = NULL;
+	*out = &stream->base;
+	ret = 0;
+done:
+	unuse_pack(&window);
+	if (base)
+		delete_tempfile(&base);
+	if (next)
+		delete_tempfile(&next);
+	free(in);
+	free(deltas);
+	return ret;
+}
+#endif
+
 int packfile_read_object_stream(struct odb_stream **out,
 				const struct object_id *oid,
 				struct packed_git *pack,
@@ -2197,10 +2614,22 @@ int packfile_read_object_stream(struct odb_stream **out,
 	struct pack_window *window = NULL;
 	enum object_type in_pack_type;
 	size_t size;
+#ifdef GIT_AMIGA_SMALL_MEMORY
+	off_t object_offset = offset;
+#endif
 
 	in_pack_type = unpack_object_header(pack, &window, &offset, &size);
 	unuse_pack(&window);
 
+#ifdef GIT_AMIGA_SMALL_MEMORY
+	if (in_pack_type == OBJ_OFS_DELTA || in_pack_type == OBJ_REF_DELTA) {
+		int ret = spill_packed_delta(out, pack, object_offset);
+
+		if (ret < 0)
+			die("cannot stream packed delta");
+		return ret ? -1 : 0;
+	}
+#endif
 	if (repo_settings_get_big_file_threshold(pack->repo) >= size)
 		return -1;
 

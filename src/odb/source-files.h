@@ -81,10 +81,10 @@ int odb_source_files_optimize(struct odb_source *source,
 
 /*
  * Check whether optimization of the files object database source is required
- * given the provided options. Returns true if optimization should be
- * performed, false otherwise.
+ * given the provided options. Returns 1 if optimization should be
+ * performed, 0 otherwise, or -1 on error.
  */
-bool odb_source_files_optimize_required(struct odb_source *source,
+int odb_source_files_optimize_required(struct odb_source *source,
 					const struct odb_optimize_options *opts);
 
 /*

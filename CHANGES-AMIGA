@@ -1,6 +1,12 @@
 Amiga-Git changelog - Christmas Pack
 
 1.5 (23.12.2026, Git 2.56.GIT)
+- Fixed missing loose-object shard detection and cache retries after I/O errors.
+- Report loose-object counting failures during automatic maintenance.
+- Read loose-object headers without mapping the whole file.
+- Limit new delta pairs using pack.windowMemory.
+- Reconstruct large packed delta chains in gitdir/tmp or optional TMPDIR.
+- Reuse the packet buffer in the synchronous Amiga sideband demultiplexer.
 - sshd reads binary exec input in blocks, improving 64 MiB transfers by 9%.
 - sshd sends raw exec output in peer-sized blocks without a 4 KiB copy.
 - SFTP directory pages are validated once and iterated without rescanning.

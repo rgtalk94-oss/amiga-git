@@ -577,7 +577,12 @@ ssize_t read_packetized_to_strbuf(int fd_in, struct strbuf *sb_out, int options)
 
 int recv_sideband(const char *me, int in_stream, int out)
 {
+#if defined(__AMIGA__) && defined(NO_PTHREADS)
+	/* Amiga's synchronous demultiplexer cannot overlap another reader. */
+	char *buf = packet_buffer;
+#else
 	char buf[LARGE_PACKET_MAX + 1];
+#endif
 	int len;
 	struct strbuf scratch = STRBUF_INIT;
 	enum sideband_type sideband_type;

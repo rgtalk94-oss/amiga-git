@@ -35,6 +35,7 @@ static struct oidtree *odb_source_loose_cache(struct odb_source_loose *loose,
 	size_t word_index = subdir_nr / word_bits;
 	size_t mask = (size_t)1u << (subdir_nr % word_bits);
 	uint32_t *bitmap;
+	int ret;
 
 	if (subdir_nr < 0 ||
 	    (size_t) subdir_nr >= bitsizeof(loose->subdir_seen))
@@ -48,21 +49,71 @@ static struct oidtree *odb_source_loose_cache(struct odb_source_loose *loose,
 		oidtree_init(loose->cache);
 	}
 	strbuf_addstr(&buf, loose->base.path);
-	for_each_file_in_obj_subdir(subdir_nr, &buf,
+	ret = for_each_file_in_obj_subdir(subdir_nr, &buf,
 				    loose->base.odb->repo->hash_algo,
 				    append_loose_object,
 				    NULL, NULL,
 				    loose->cache);
-	*bitmap |= mask;
+	if (!ret) {
+		*bitmap |= mask;
+	} else {
+		oidtree_clear(loose->cache);
+		memset(loose->subdir_seen, 0, sizeof(loose->subdir_seen));
+	}
 	strbuf_release(&buf);
-	return loose->cache;
+	return ret ? NULL : loose->cache;
 }
 
 static int quick_has_loose(struct odb_source_loose *loose,
 			   const struct object_id *oid)
 {
-	return !!oidtree_contains(odb_source_loose_cache(loose, oid), oid);
+	struct oidtree *cache = odb_source_loose_cache(loose, oid);
+
+	if (!cache)
+		return -1;
+	return !!oidtree_contains(cache, oid);
 }
+
+#ifdef GIT_AMIGA_SMALL_MEMORY
+static enum unpack_loose_header_result read_loose_header(int fd,
+							git_zstream *stream,
+							char *hdr, size_t hdr_size,
+							unsigned char *input,
+							size_t input_size)
+{
+	ssize_t n;
+
+	memset(stream, 0, sizeof(*stream));
+	stream->next_in = input;
+	stream->next_out = (unsigned char *)hdr;
+	stream->avail_out = hdr_size;
+	git_inflate_init(stream);
+	while ((n = xread(fd, input, input_size)) > 0) {
+		stream->next_in = input;
+		stream->avail_in = n;
+		while (stream->avail_in) {
+			unsigned long before_in = stream->avail_in;
+			unsigned long before_out = stream->avail_out;
+			int status;
+
+			obj_read_unlock();
+			status = git_inflate(stream, 0);
+			obj_read_lock();
+			if (status != Z_OK && status != Z_STREAM_END)
+				return ULHR_BAD;
+			if (memchr(hdr, '\0', stream->next_out -
+				   (unsigned char *)hdr))
+				return ULHR_OK;
+			if (!stream->avail_out || status == Z_STREAM_END)
+				return ULHR_TOO_LONG;
+			if (stream->avail_in == before_in &&
+			    stream->avail_out == before_out)
+				return ULHR_BAD;
+		}
+	}
+	return ULHR_BAD;
+}
+#endif
 
 static int read_object_info_from_path(struct odb_source_loose *loose,
 				      const char *path,
@@ -79,7 +130,11 @@ static int read_object_info_from_path(struct odb_source_loose *loose,
 	char hdr[MAX_HEADER_LEN];
 	size_t size_scratch;
 	enum object_type type_scratch;
+	enum unpack_loose_header_result header_result;
 	struct stat st;
+#ifdef GIT_AMIGA_SMALL_MEMORY
+	unsigned char header_input[1024];
+#endif
 
 	/*
 	 * If we don't care about type or size, then we don't
@@ -93,7 +148,9 @@ static int read_object_info_from_path(struct odb_source_loose *loose,
 		struct stat st;
 
 		if ((!oi || (!oi->disk_sizep && !oi->mtimep)) && (flags & OBJECT_INFO_QUICK)) {
-			ret = quick_has_loose(loose, oid) ? 0 : ODB_READ_NOT_FOUND;
+			ret = quick_has_loose(loose, oid);
+			if (ret >= 0)
+				ret = ret ? 0 : ODB_READ_NOT_FOUND;
 			goto out;
 		}
 
@@ -142,21 +199,32 @@ static int read_object_info_from_path(struct odb_source_loose *loose,
 		goto out;
 	}
 
-	map = xmmap(NULL, mapsize, PROT_READ, MAP_PRIVATE, fd, 0);
-	close(fd);
-	if (!map) {
-		ret = -1;
-		goto out;
-	}
-
 	if (oi->disk_sizep)
 		*oi->disk_sizep = mapsize;
 	if (oi->mtimep)
 		*oi->mtimep = st.st_mtime;
 
 	stream_to_end = &stream;
+#ifdef GIT_AMIGA_SMALL_MEMORY
+	if (!oi->contentp) {
+		header_result = read_loose_header(fd, &stream, hdr, sizeof(hdr),
+						  header_input, sizeof(header_input));
+		close(fd);
+	} else
+#endif
+	{
+		map = xmmap(NULL, mapsize, PROT_READ, MAP_PRIVATE, fd, 0);
+		close(fd);
+		if (!map) {
+			stream_to_end = NULL;
+			ret = -1;
+			goto out;
+		}
+		header_result = unpack_loose_header(&stream, map, mapsize,
+						    hdr, sizeof(hdr));
+	}
 
-	switch (unpack_loose_header(&stream, map, mapsize, hdr, sizeof(hdr))) {
+	switch (header_result) {
 	case ULHR_OK:
 		if (!oi->sizep)
 			oi->sizep = &size_scratch;
@@ -465,10 +533,14 @@ static int odb_source_loose_for_each_object(struct odb_source *source,
 	if ((opts->flags & ODB_FOR_EACH_OBJECT_PROMISOR_ONLY))
 		return 0;
 
-	if (opts->prefix)
-		return oidtree_each(odb_source_loose_cache(loose, opts->prefix),
-				    opts->prefix, opts->prefix_hex_len,
+	if (opts->prefix) {
+		struct oidtree *cache = odb_source_loose_cache(loose, opts->prefix);
+
+		if (!cache)
+			return -1;
+		return oidtree_each(cache, opts->prefix, opts->prefix_hex_len,
 				    for_each_prefixed_object_wrapper_cb, &data);
+	}
 
 	return for_each_loose_file_in_source(source, for_each_object_wrapper_cb,
 					     NULL, NULL, &data);
@@ -538,9 +610,18 @@ static int odb_source_loose_count_objects(struct odb_source *source,
 
 		path = xstrfmt("%s/17", source->path);
 
+		errno = 0;
 		dir = opendir(path);
 		if (!dir) {
-			if (errno == ENOENT) {
+			int missing = errno == ENOENT;
+#ifdef __AMIGA__
+			if (!missing && !errno) {
+				missing = amiga_path_is_missing(path);
+				if (!missing)
+					errno = EIO;
+			}
+#endif
+			if (missing) {
 				*out = 0;
 				ret = 0;
 				goto out;
@@ -550,7 +631,16 @@ static int odb_source_loose_count_objects(struct odb_source *source,
 			goto out;
 		}
 
-		while ((ent = readdir(dir)) != NULL) {
+		for (;;) {
+			errno = 0;
+			ent = readdir(dir);
+			if (!ent) {
+				if (errno) {
+					ret = error_errno("cannot read object shard '%s'", path);
+					goto out;
+				}
+				break;
+			}
 			if (strspn(ent->d_name, "0123456789abcdef") != hexsz ||
 			    ent->d_name[hexsz] != '\0')
 				continue;

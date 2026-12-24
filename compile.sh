@@ -5,6 +5,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 SDK_IMAGE=${GIT_AMIGA_SDK_IMAGE:-amiga-git-sdk:gcc16.2}
 CPU=${GIT_AMIGA_CPU:-68060}
 JOBS=${GIT_AMIGA_JOBS:-2}
+STACK_USAGE=${GIT_AMIGA_STACK_USAGE:-0}
 
 case "$#" in
 	0) ;;
@@ -15,7 +16,8 @@ case "$#" in
 					'Usage: ./compile.sh' \
 					'Build Git for AmigaOS 3 with GCC 16.2, ixemul and AmiSSL HTTPS.' \
 					'Environment: GIT_AMIGA_SDK_IMAGE, GIT_AMIGA_CPU (68020 or 68060),' \
-					'             GIT_AMIGA_JOBS, GIT_AMIGA_DATE (dd.mm.yyyy, default today)'
+					'             GIT_AMIGA_JOBS, GIT_AMIGA_DATE (dd.mm.yyyy, default today),' \
+					'             GIT_AMIGA_STACK_USAGE (0 or 1; emit GCC .su files)'
 				exit 0
 				;;
 			*) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
@@ -30,6 +32,12 @@ case "$CPU" in
 	*) printf 'Unsupported CPU: %s (choose 68020 or 68060).\n' "$CPU" >&2; exit 2 ;;
 esac
 
+case "$STACK_USAGE" in
+	0) STACK_FLAGS= ;;
+	1) STACK_FLAGS=-fstack-usage ;;
+	*) printf 'Invalid GIT_AMIGA_STACK_USAGE: %s (choose 0 or 1).\n' "$STACK_USAGE" >&2; exit 2 ;;
+esac
+
 case "$JOBS" in
 	''|*[!0-9]*) printf 'Invalid job count: %s\n' "$JOBS" >&2; exit 2 ;;
 esac
@@ -38,8 +46,8 @@ if [ "$JOBS" -lt 1 ]; then
 	exit 2
 fi
 
-AMIGA_GIT_VERSION=$(sed -n '1{/^[0-9][0-9]*\.[0-9][0-9]*$/p;}' \
-	"$SCRIPT_DIR/AMIGA-VERSION" 2>/dev/null || true)
+AMIGA_GIT_VERSION=$(tr -d '\r' < "$SCRIPT_DIR/AMIGA-VERSION" 2>/dev/null |
+	sed -n '1{/^[0-9][0-9]*\.[0-9][0-9]*$/p;}' || true)
 if [ -z "$AMIGA_GIT_VERSION" ]; then
 	printf '%s\n' 'AMIGA-VERSION must contain the Amiga-Git version as <major>.<minor>.' >&2
 	exit 1
@@ -82,6 +90,7 @@ esac
 docker run --rm --user "$(id -u):$(id -g)" \
 	-e GIT_AMIGA_CPU="$CPU" -e GIT_AMIGA_CPU_FLAGS="$CPU_FLAGS" \
 	-e GIT_AMIGA_JOBS="$JOBS" -e GIT_AMIGA_VERSION_FLAGS="$VERSION_FLAGS" \
+	-e GIT_AMIGA_STACK_FLAGS="$STACK_FLAGS" \
 	-v "$SCRIPT_DIR:/project" -w /project/src --entrypoint sh "$SDK_IMAGE" -ec '
 SDK=/opt/m68k-amigaos/m68k-amigaos
 CURL_VERSION=8.12.1
@@ -126,7 +135,7 @@ make -B -j"$GIT_AMIGA_JOBS" git git-remote-http \
 	uname_S=AmigaOS uname_M=m68k HOST_CPU=m68k \
 	OBJECT_CREATION_USES_RENAMES=YesPlease \
 	CC=m68k-amigaos-gcc AR=m68k-amigaos-gcc-ar \
-	CFLAGS="-std=gnu17 -Oz -flto=$GIT_AMIGA_JOBS -fomit-frame-pointer -fgnu89-inline -DGIT_AMIGA_SMALL_MEMORY $GIT_AMIGA_CPU_FLAGS -mcrt=ixemul $GIT_AMIGA_VERSION_FLAGS" \
+	CFLAGS="-std=gnu17 -Oz -flto=$GIT_AMIGA_JOBS -fomit-frame-pointer -fgnu89-inline -DGIT_AMIGA_SMALL_MEMORY $GIT_AMIGA_CPU_FLAGS -mcrt=ixemul $GIT_AMIGA_VERSION_FLAGS $GIT_AMIGA_STACK_FLAGS" \
 	LDFLAGS="-mcrt=ixemul -Wl,--allow-multiple-definition" \
 	NO_OPENSSL=YesPlease NO_EXPAT=YesPlease \
 	NO_GETTEXT=YesPlease NO_ICONV=YesPlease \

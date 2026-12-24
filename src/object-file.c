@@ -1057,6 +1057,7 @@ int for_each_file_in_obj_subdir(unsigned int subdir_nr,
 	strbuf_complete(path, '/');
 	strbuf_addf(path, "%02x", subdir_nr);
 
+	errno = 0;
 	dir = opendir(path->buf);
 	if (!dir) {
 		int missing = errno == ENOENT;
@@ -1077,9 +1078,18 @@ int for_each_file_in_obj_subdir(unsigned int subdir_nr,
 	strbuf_addch(path, '/');
 	baselen = path->len;
 
-	while ((de = readdir_skip_dot_and_dotdot(dir))) {
+	for (;;) {
 		size_t namelen;
 
+		errno = 0;
+		de = readdir_skip_dot_and_dotdot(dir);
+		if (!de) {
+			if (errno) {
+				strbuf_setlen(path, baselen - 1);
+				r = error_errno(_("unable to read %s"), path->buf);
+			}
+			break;
+		}
 		namelen = strlen(de->d_name);
 		strbuf_setlen(path, baselen);
 		strbuf_add(path, de->d_name, namelen);

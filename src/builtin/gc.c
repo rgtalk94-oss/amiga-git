@@ -583,6 +583,7 @@ int cmd_gc(int argc,
 	const char *prune_expire_sentinel = "sentinel";
 	const char *prune_expire_arg = prune_expire_sentinel;
 	int ret;
+	int result = 0;
 	struct option builtin_gc_options[] = {
 		OPT__QUIET(&opts.quiet, N_("suppress progress reporting")),
 		{
@@ -642,6 +643,7 @@ int cmd_gc(int argc,
 			.strategy = ODB_OPTIMIZE_INCREMENTAL,
 			OPTIMIZE_FIELDS_FROM_GC_CONFIG(&cfg, 0),
 		};
+		int required;
 
 		if (cfg.detach_auto && opts.detach < 0)
 			opts.detach = 1;
@@ -649,7 +651,12 @@ int cmd_gc(int argc,
 		/*
 		 * Auto-gc should be least intrusive as possible.
 		 */
-		if (!odb_optimize_required(the_repository->objects, &optimize_opts) ||
+		required = odb_optimize_required(the_repository->objects, &optimize_opts);
+		if (required < 0) {
+			result = 1;
+			goto out;
+		}
+		if (!required ||
 		    run_hooks(the_repository, "pre-auto-gc")) {
 			ret = 0;
 			goto out;
@@ -749,7 +756,7 @@ int cmd_gc(int argc,
 out:
 	maintenance_run_opts_release(&opts);
 	gc_config_release(&cfg);
-	return 0;
+	return result;
 }
 
 static const char *const builtin_maintenance_run_usage[] = {
@@ -1288,8 +1295,8 @@ struct maintenance_task {
 	maintenance_task_fn background;
 
 	/*
-	 * An auto condition function returns 1 if the task should run and 0 if
-	 * the task should NOT run. See needs_to_gc() for an example.
+	 * An auto condition function returns a positive value if the task
+	 * should run, 0 if it should not, or a negative value on error.
 	 */
 	maintenance_auto_fn auto_condition;
 };
@@ -1373,10 +1380,17 @@ static int maybe_run_task(const struct maintenance_task *task,
 	if (!fn)
 		return 0;
 	if (opts->auto_flag) {
+		int required;
+
 		if (*auto_gc_hook_result == AUTO_GC_HOOK_SKIP)
 			return 0;
 
-		if (!task->auto_condition || !task->auto_condition(cfg))
+		if (!task->auto_condition)
+			return 0;
+		required = task->auto_condition(cfg);
+		if (required < 0)
+			return error(_("cannot determine whether task '%s' is needed"), task->name);
+		if (!required)
 			return 0;
 
 		if (*auto_gc_hook_result == AUTO_GC_HOOK_UNDECIDED)
@@ -1913,7 +1927,7 @@ static const char *get_extra_launchctl_strings(void) {
  *     item, then *is_available is set to true and *out is set to
  *     the mock command.
  *
- *   * if the input value *cmd isn’t the key of any of the comma-separated list
+ *   * if the input value *cmd isn't the key of any of the comma-separated list
  *     item, then *is_available is set to false and *out is set to the original
  *     command.
  *
@@ -1926,7 +1940,7 @@ static const char *get_extra_launchctl_strings(void) {
  *     | "foo" |    false    | "foo" (allocated) |  (unchanged)  |
  *     +-------+-------------+-------------------+---------------+
  *
- *   GIT_TEST_MAINT_SCHEDULER set to “foo:./mock_foo.sh,bar:./mock_bar.sh”
+ *   GIT_TEST_MAINT_SCHEDULER set to "foo:./mock_foo.sh,bar:./mock_bar.sh"
  *     +-------+-------------------------------------------------+
  *     | Input |                     Output                      |
  *     | *cmd  | return code |       *out        | *is_available |
@@ -3084,6 +3098,7 @@ static int maintenance_is_needed(int argc, const char **argv, const char *prefix
 		OPT_END()
 	};
 	bool is_needed = false;
+	int failed = 0;
 
 	argc = parse_options(argc, argv, prefix, options,
 			     builtin_maintenance_is_needed_usage,
@@ -3096,8 +3111,15 @@ static int maintenance_is_needed(int argc, const char **argv, const char *prefix
 
 	if (opts.auto_flag) {
 		for (size_t i = 0; i < opts.tasks_nr; i++) {
-			if (tasks[opts.tasks[i]].auto_condition &&
-			    tasks[opts.tasks[i]].auto_condition(&cfg)) {
+			const struct maintenance_task *task = &tasks[opts.tasks[i]];
+			int required = task->auto_condition ? task->auto_condition(&cfg) : 0;
+
+			if (required < 0) {
+				error(_("cannot determine whether task '%s' is needed"), task->name);
+				failed = 1;
+				break;
+			}
+			if (required) {
 				is_needed = true;
 				break;
 			}
@@ -3119,6 +3141,8 @@ static int maintenance_is_needed(int argc, const char **argv, const char *prefix
 	maintenance_run_opts_release(&opts);
 	gc_config_release(&cfg);
 
+	if (failed)
+		return 128;
 	if (is_needed)
 		return 0;
 	return 1;
